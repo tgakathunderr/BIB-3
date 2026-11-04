@@ -1,0 +1,5 @@
+__pycache__/
+.pytest_cache/
+reports/*_quick.*
+.pytest_tmp/
+reports/*.journal.jsonl
