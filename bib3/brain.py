@@ -1,0 +1,82 @@
+"""The brain: wiring only. One tick = sense, feel, learn, choose."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Optional, Tuple
+
+import numpy as np
+
+from bib3.basal_ganglia import BasalGanglia, GangliaConfig, policy
+from bib3.cortex.pc import Activity, PredictiveCortex
+from bib3.drives import Drives
+from bib3.socket import SensoryNorm
+
+
+@dataclass(frozen=True)
+class BrainConfig:
+    hidden: Tuple[int, ...] = (128, 128)
+    ganglia: GangliaConfig = field(default_factory=GangliaConfig)
+
+
+class Brain:
+    """One brain plugged into one body."""
+
+    def __init__(self, nerves, motor, seed: int, cfg: BrainConfig) -> None:
+        self.rng = np.random.default_rng(seed)
+        self.norm = SensoryNorm(nerves.size)
+        self.drives = Drives(nerves.intero)
+        # A frozen cortex could never grow input wiring, so that lesion keeps random wiring.
+        empty = not cfg.ganglia.frozen_cortex
+        self.actor = PredictiveCortex(nerves.size, cfg.hidden, motor.size, self.rng,
+                                      empty_input=empty)
+        self.critic = PredictiveCortex(nerves.size, cfg.hidden, 1, self.rng, empty_input=empty)
+        self.ganglia = BasalGanglia(self.actor, self.critic, cfg.ganglia)
+        self.before: Optional[Tuple[Activity, Activity]] = None
+        self.action = 0
+
+    def _scaled(self, obs: np.ndarray, learn: bool) -> np.ndarray:
+        x = np.asarray(obs, dtype=np.float64)
+        if learn:
+            self.norm.observe(x)
+        return self.norm(x)
+
+    def _choose(self, logits: np.ndarray, learn: bool) -> int:
+        if not learn:
+            return int(logits.argmax())
+        return int(self.rng.choice(len(logits), p=policy(logits)))
+
+    def act(self, obs: np.ndarray, reward: float, learn: bool) -> int:
+        felt = reward + self.drives.feel(obs)
+        x = self._scaled(obs, learn)
+        if learn and self.before is not None:
+            value = float(self.critic.sweep(x).output[0])
+            self.ganglia.reinforce(self.before, self.action, felt, value, False, False)
+        acted, valued = self.actor.sweep(x), self.critic.sweep(x)
+        self.action = self._choose(acted.output, learn)
+        self.before = (acted, valued)
+        return self.action
+
+    def end(self, obs: Optional[np.ndarray], reward: float, terminal: bool, learn: bool) -> None:
+        felt = reward + self.drives.feel(obs)
+        if learn and self.before is not None:
+            value = 0.0
+            if obs is not None and not terminal:
+                value = float(self.critic.sweep(self._scaled(obs, learn)).output[0])
+            self.ganglia.reinforce(self.before, self.action, felt, value, terminal, True)
+        self.before = None
+        self.drives.rest()
+
+    def predict(self) -> np.ndarray:
+        raise NotImplementedError("this brain has no prediction pathway yet")
+
+
+class BIB:
+    """The architecture. Each ``plug`` grows a brain for that body."""
+
+    name = "bib3"
+
+    def __init__(self, cfg: BrainConfig = BrainConfig()) -> None:
+        self.cfg = cfg
+
+    def plug(self, nerves, motor, seed: int) -> Brain:
+        return Brain(nerves, motor, seed, self.cfg)

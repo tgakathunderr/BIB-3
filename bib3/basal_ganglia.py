@@ -1,0 +1,146 @@
+"""Basal ganglia: learning what to do from one broadcast dopamine signal.
+
+A three-factor rule. Relaxation in the cortex leaves a tag on each synapse
+that took part in a choice; tags fade with time (eligibility traces); and a
+single scalar, the temporal-difference error, turns the tags into weight
+changes. The size of each step is bounded so that one surprise cannot
+overshoot its own target (Elsayed, Vasan & Mahmood 2024). Learning happens at
+every tick, on the current experience only.
+
+A critic pathway learns how good the moment is; an actor pathway learns what
+to do. Both hear the same dopamine. While dopamine fires, the actor also leaks
+back towards indifference on the action it just took, which keeps preferences
+self-limiting: without the leak, dopamine pushes it forever and it stalls on
+worlds that need fine distinctions. A quiet world causes no leak, so nothing
+is forgotten just because nothing is happening.
+
+The cortex has a critical period. Its synapses grow less plastic with age,
+while the final synapses stay fully plastic. A young cortex learns fast, and a
+mature one can no longer be knocked out of a skill by a few surprising moments.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import List, Tuple
+
+import numpy as np
+
+from bib3.cortex.pc import Activity, PredictiveCortex, Tags
+
+
+@dataclass(frozen=True)
+class GangliaConfig:
+    gamma: float = 0.99
+    trace_decay: float = 0.8
+    rate: float = 1.0
+    critic_caution: float = 2.0  # larger = smaller bounded steps
+    actor_caution: float = 3.0
+    leak: float = 0.5
+    settling: float = 20_000.0  # ticks for cortical plasticity to halve
+    dopamine_gain: float = 1.0  # lesion: 0 silences the broadcast
+    frozen_cortex: bool = False  # lesion: only the final synapses stay plastic
+
+
+class RewardScale:
+    """Scales reward by the running spread of the discounted return, so that
+    dopamine has a common size in every world."""
+
+    def __init__(self, gamma: float) -> None:
+        self.gamma = gamma
+        self.ret = 0.0
+        self.n = 0
+        self.mean = 0.0
+        self.m2 = 0.0
+
+    def __call__(self, reward: float, over: bool) -> float:
+        self.ret = self.gamma * self.ret + reward
+        self.n += 1
+        delta = self.ret - self.mean
+        self.mean += delta / self.n
+        self.m2 += delta * (self.ret - self.mean)
+        if over:
+            self.ret = 0.0
+        std = np.sqrt(self.m2 / (self.n - 1)) if self.n > 1 else 0.0
+        return reward / std if std > 1e-8 else reward
+
+
+class Plasticity:
+    """Eligibility traces and bounded dopamine-gated updates for one pathway."""
+
+    def __init__(self, cortex: PredictiveCortex, fade: float, rate: float, caution: float,
+                 frozen: bool, settling: float = 20_000.0) -> None:
+        self.cortex = cortex
+        self.fade = fade
+        self.rate = rate
+        self.caution = caution
+        self.frozen = frozen
+        self.settling = settling
+        self.ticks = 0  # the brain's age; an episode ending does not reset it
+        self.reset()
+
+    def reset(self) -> None:
+        self.w_traces = [np.zeros_like(w) for w in self.cortex.weights]
+        self.b_traces = [np.zeros_like(b) for b in self.cortex.biases]
+
+    def _plastic(self, tags: Tags) -> Tags:
+        if not self.frozen:
+            return tags
+        silent = [np.zeros_like(w) for w in tags.weights[:-1]]
+        return Tags(silent + tags.weights[-1:],
+                    [np.zeros_like(b) for b in tags.biases[:-1]] + tags.biases[-1:])
+
+    def apply(self, activity: Activity, signal: np.ndarray, dopamine: float,
+              correction: float = 0.0) -> None:
+        """Dopamine acts on the fading traces; ``correction`` acts on this
+        tick's tags alone."""
+        tags = self._plastic(self.cortex.tags(activity, signal))
+        self.w_traces = [self.fade * t + g for t, g in zip(self.w_traces, tags.weights)]
+        self.b_traces = [self.fade * t + g for t, g in zip(self.b_traces, tags.biases)]
+        spread = sum(float(np.abs(t).sum()) for t in self.w_traces + self.b_traces)
+        surprise = max(abs(dopamine) + abs(correction), 1.0)
+        step = self.rate / max(self.rate * self.caution * surprise * spread, 1.0)
+        self.ticks += 1
+        steps = self._layer_steps(step)
+        self.cortex.weights = [w + s * (dopamine * t + correction * g) for w, t, g, s
+                               in zip(self.cortex.weights, self.w_traces, tags.weights, steps)]
+        self.cortex.biases = [b + s * (dopamine * t + correction * g) for b, t, g, s
+                              in zip(self.cortex.biases, self.b_traces, tags.biases, steps)]
+
+    def _layer_steps(self, step: float) -> List[float]:
+        """Every layer but the last settles with age."""
+        settled = step / (1.0 + self.ticks / self.settling)
+        return [settled] * (len(self.cortex.weights) - 1) + [step]
+
+
+def policy(preferences: np.ndarray) -> np.ndarray:
+    shifted = np.exp(preferences - preferences.max())
+    return shifted / shifted.sum()
+
+
+class BasalGanglia:
+    def __init__(self, actor: PredictiveCortex, critic: PredictiveCortex,
+                 cfg: GangliaConfig) -> None:
+        self.cfg = cfg
+        self.scale = RewardScale(cfg.gamma)
+        fade = cfg.gamma * cfg.trace_decay
+        self.actor = Plasticity(actor, fade, cfg.rate, cfg.actor_caution, cfg.frozen_cortex,
+                                cfg.settling)
+        self.critic = Plasticity(critic, fade, cfg.rate, cfg.critic_caution, cfg.frozen_cortex,
+                                 cfg.settling)
+
+    def reinforce(self, before: Tuple[Activity, Activity], action: int, reward: float,
+                  after_value: float, terminal: bool, over: bool) -> float:
+        """One tick of learning. Returns the dopamine signal."""
+        acted, valued = before
+        gain = self.cfg.dopamine_gain
+        reward = self.scale(reward, over)
+        future = 0.0 if terminal else self.cfg.gamma * after_value
+        dopamine = gain * (reward + future - float(valued.output[0]))
+        self.critic.apply(valued, np.ones(1), dopamine)
+        chosen = np.eye(len(acted.output))[action] - policy(acted.output)
+        leak = self.cfg.leak * min(abs(dopamine), 1.0) * float(acted.output[action])
+        self.actor.apply(acted, chosen, dopamine, -leak)
+        if over:
+            self.critic.reset()
+            self.actor.reset()
+        return dopamine

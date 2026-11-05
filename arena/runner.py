@@ -10,6 +10,10 @@ from __future__ import annotations
 import argparse
 import json
 import os
+
+for _var in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_var, "1")  # one thread per run; parallelism is across runs
+
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,10 +22,20 @@ from typing import Dict, List, Tuple
 import numpy as np
 
 from arena.baselines import BASELINES
+from arena.gates import phase0_gates, phase1_gates
 from arena.loop import train
 from arena.metrics import curve_auc, summarize
 from arena.worlds import WORLDS, make_world
+from bib3 import BIB, BrainConfig
+from bib3.basal_ganglia import GangliaConfig
 
+BRAINS = {
+    "bib3": BrainConfig(),
+    "bib3_no_dopamine": BrainConfig(ganglia=GangliaConfig(dopamine_gain=0.0)),
+    "bib3_frozen_cortex": BrainConfig(ganglia=GangliaConfig(frozen_cortex=True)),
+}
+AGENTS = {**BASELINES, **{name: (lambda c=cfg: BIB(c)) for name, cfg in BRAINS.items()}}
+PHASE_AGENTS = {0: [a for a in BASELINES if a != "mlp"], 1: ["mlp", *BRAINS]}
 REPORTS = Path(__file__).resolve().parents[1] / "reports"
 
 
@@ -45,7 +59,8 @@ BUDGETS: Dict[str, Budget] = {
 QUICK_FACTOR = 0.05
 
 DRIVE_ONLY = {"dqn+drive", "ppo+drive", "lookup+drive", "knn_episodic+drive"}
-CONTROL_ONLY = {"knn_episodic", "dqn", "ppo"} | DRIVE_ONLY
+# The brain has no prediction pathway yet, so it only plugs into control worlds.
+CONTROL_ONLY = {"knn_episodic", "dqn", "ppo", "mlp"} | DRIVE_ONLY | set(BRAINS)
 PREDICTION_ONLY = {"gru", "transformer"}
 
 
@@ -68,7 +83,7 @@ def run_one(agent: str, world: str, seed: int, quick: bool) -> dict:
     steps = max(500, int(budget.steps * (QUICK_FACTOR if quick else 1.0)))
     train_world = make_world(world, seed, "train")
     eval_world = make_world(world, seed, "eval")
-    sock = BASELINES[agent]().plug(train_world.nerves, train_world.motor, seed)
+    sock = AGENTS[agent]().plug(train_world.nerves, train_world.motor, seed)
     res = train(train_world, eval_world, sock, steps, budget.checkpoints,
                 budget.eval_episodes, budget.final_episodes)
     return {"agent": agent, "world": world, "seed": seed, "final": res.final,
@@ -127,31 +142,21 @@ def table(results: List[dict]) -> Dict[Tuple[str, str], dict]:
     return {k: {m: summarize(v) for m, v in c.items()} for k, c in cells.items()}
 
 
-def phase0_gates(cells: Dict[Tuple[str, str], dict], errors: int,
-                 seeds: int) -> List[Tuple[str, bool, str]]:
-    def mean(world: str, agent: str) -> float:
-        """Mean over seeds; nan (so the gate FAILS) if any seed is missing."""
-        cell = cells.get((world, agent))
-        return cell["final"].mean if cell and cell["final"].n == seeds else float("nan")
+def curves(results: List[dict]) -> Dict[Tuple[str, str], List[Tuple[int, float]]]:
+    """Mean-over-seeds learning curve of each (world, agent) cell."""
+    grouped: Dict[Tuple[str, str], List[list]] = {}
+    for r in results:
+        if "error" not in r:
+            grouped.setdefault((r["world"], r["agent"]), []).append(r["curve"])
+    return {cell: [(int(np.mean([c[i][0] for c in runs])), float(np.mean([c[i][1] for c in runs])))
+                   for i in range(min(len(c) for c in runs))]
+            for cell, runs in grouped.items()}
 
-    gates = [("no crashed runs", errors == 0, f"{errors} errors")]
-    for agent in ("dqn", "ppo"):
-        v = mean("cartpole", agent)
-        gates.append((f"{agent} solves CartPole (>=475)", v >= 475, f"{v:.1f}"))
-    t, ng = mean("text", "transformer"), mean("text", "lookup")
-    gates.append(("transformer beats n-gram lookup on held-out text (bits/char)",
-                  t < ng, f"{t:.3f} vs {ng:.3f}"))
-    gates.append(("transformer <= 3.0 bits/char on held-out text", t <= 3.0, f"{t:.3f}"))
-    for world in ("spirals", "pong", "bandit", "cartpole", "acrobot", "survival"):
-        drive = world == "survival"  # no external reward: everyone gets the drive signal
-        rivals = ["dqn+drive", "ppo+drive"] if drive else ["dqn", "ppo"]
-        floor = "lookup+drive" if drive else "lookup"
-        scores = [mean(world, a) for a in rivals]
-        best = float("nan") if any(np.isnan(scores)) else max(scores)
-        lk = mean(world, floor)
-        gates.append((f"best backprop rival beats {floor} on held-out {world}",
-                      best > lk, f"{best:.3f} vs {lk:.3f}"))
-    return gates
+
+def with_rivals(results: List[dict]) -> List[dict]:
+    """Add the Phase 0 scoreboard, so a later report compares like with like."""
+    rivals = json.loads((REPORTS / "phase0.json").read_text())
+    return results + [r for r in rivals if "error" not in r]
 
 
 def merge_previous(phase: int, quick: bool, fresh: List[dict]) -> List[dict]:
@@ -178,10 +183,11 @@ def write_report(phase: int, results: List[dict], quick: bool, seeds: int) -> Pa
     for (world, agent), c in sorted(cells.items()):
         lines.append(f"| {world} | {agent} | {c['final']} | {c['auc']} | {c['final'].n} | "
                      f"{c['seconds'].mean:.0f} |")
-    if phase == 0:
-        lines += ["", "## Phase 0 gates", "", "| Gate | Verdict | Value |", "|---|---|---|"]
-        for name, ok, value in phase0_gates(cells, errors, seeds):
-            lines.append(f"| {name} | {'PASS' if ok else 'FAIL'} | {value} |")
+    verdicts = phase0_gates(cells, errors, seeds) if phase == 0 else phase1_gates(
+        cells, errors, seeds, curves(results))
+    lines += ["", f"## Phase {phase} gates", "", "| Gate | Verdict | Value |", "|---|---|---|"]
+    for name, ok, value in verdicts:
+        lines.append(f"| {name} | {'PASS' if ok else 'FAIL'} | {value} |")
     path = REPORTS / f"{tag}.md"
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
@@ -193,7 +199,7 @@ def main() -> None:
     parser.add_argument("--seeds", type=int, default=10)
     parser.add_argument("--quick", action="store_true")
     parser.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 2))
-    parser.add_argument("--agents", nargs="*", default=list(BASELINES))
+    parser.add_argument("--agents", nargs="*", default=None)
     parser.add_argument("--worlds", nargs="*", default=list(WORLDS))
     parser.add_argument("--merge", action="store_true",
                         help="replace only the re-run cells in the existing report")
@@ -204,9 +210,12 @@ def main() -> None:
     journal = REPORTS / f"phase{args.phase}{'_quick' if args.quick else ''}.journal.jsonl"
     if not args.resume:
         journal.unlink(missing_ok=True)
-    results = run_matrix(args.agents, args.worlds, args.seeds, args.quick, args.jobs, journal)
+    agents = args.agents or PHASE_AGENTS[args.phase]
+    results = run_matrix(agents, args.worlds, args.seeds, args.quick, args.jobs, journal)
     if args.merge:
         results = merge_previous(args.phase, args.quick, results)
+    if args.phase > 0:
+        results = with_rivals([r for r in results if r["agent"] in PHASE_AGENTS[args.phase]])
     print(f"report: {write_report(args.phase, results, args.quick, args.seeds)}")
     journal.unlink(missing_ok=True)
 

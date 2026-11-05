@@ -1,0 +1,168 @@
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from arena.gates import steps_to_solve
+from arena.guardrails import scan_package
+from arena.loop import run_episode
+from arena.worlds import make_world
+from bib3 import BIB, BrainConfig
+from bib3.basal_ganglia import GangliaConfig, Plasticity, RewardScale, policy
+from bib3.cortex.pc import PredictiveCortex
+from bib3.drives import GAIN, Drives
+from bib3.socket import SensoryNorm
+
+
+def _weights(brain):
+    return [w.copy() for w in brain.actor.weights + brain.critic.weights]
+
+
+def _changed(before, brain):
+    return [not np.array_equal(a, b) for a, b in zip(before, brain.actor.weights + brain.critic.weights)]
+
+
+def _brain(world, cfg=BrainConfig(), seed=0):
+    return BIB(cfg).plug(world.nerves, world.motor, seed)
+
+
+def test_brain_package_passes_the_guardrails():
+    assert scan_package(Path(__file__).resolve().parents[1] / "bib3") == []
+
+
+@pytest.mark.parametrize("name", ["spirals", "pong", "survival", "bandit", "cartpole", "acrobot"])
+def test_brain_plugs_into_every_control_world_unchanged(name):
+    world = make_world(name, 0, "train")
+    brain = _brain(world)
+    before = _weights(brain)
+    for _ in range(20):  # a bandit can pay nothing for several episodes
+        run_episode(world, brain, learn=True)
+    assert any(_changed(before, brain))
+
+
+@pytest.mark.parametrize("nerves", [1, 2, 3, 4, 5, 6, 78])
+def test_every_neuron_hears_an_input_at_birth_however_few_nerves(nerves):
+    cortex = PredictiveCortex(nerves, (16,), 2, np.random.default_rng(0))
+    assert (cortex.weights[0] != 0).any(axis=1).all()
+
+
+@pytest.mark.parametrize("name", ["spirals", "pong", "survival", "bandit", "cartpole", "acrobot"])
+def test_brain_is_born_with_an_empty_input_layer_in_every_world(name):
+    brain = _brain(make_world(name, 0, "train"))
+    assert not brain.actor.weights[0].any() and not brain.critic.weights[0].any()
+
+
+def test_empty_input_layer_grows_wiring_from_experience():
+    world = make_world("cartpole", 0, "train")
+    brain = _brain(world)
+    for _ in range(3):
+        run_episode(world, brain, learn=True)
+    assert brain.actor.weights[0].any() and brain.critic.weights[0].any()
+
+
+@pytest.mark.parametrize("name", ["spirals", "cartpole", "pong"])
+def test_frozen_cortex_lesion_keeps_random_wiring_so_it_is_not_blind(name):
+    cfg = BrainConfig(ganglia=GangliaConfig(frozen_cortex=True))
+    brain = _brain(make_world(name, 0, "train"), cfg)
+    assert (brain.actor.weights[0] != 0).any(axis=1).all()
+    assert (brain.critic.weights[0] != 0).any(axis=1).all()
+
+
+def test_no_learning_when_learning_is_off():
+    world = make_world("cartpole", 0, "eval")
+    brain = _brain(world)
+    before, norm_n = _weights(brain), brain.norm.n
+    run_episode(world, brain, learn=False)
+    assert not any(_changed(before, brain))
+    assert brain.norm.n == norm_n
+
+
+def test_no_dopamine_lesion_stops_all_synaptic_change():
+    world = make_world("cartpole", 0, "train")
+    brain = _brain(world, BrainConfig(ganglia=GangliaConfig(dopamine_gain=0.0)))
+    before = _weights(brain)
+    run_episode(world, brain, learn=True)
+    assert not any(_changed(before, brain))
+
+
+def test_frozen_cortex_lesion_only_changes_final_synapses():
+    world = make_world("cartpole", 0, "train")
+    brain = _brain(world, BrainConfig(ganglia=GangliaConfig(frozen_cortex=True)))
+    before = _weights(brain)
+    run_episode(world, brain, learn=True)
+    assert _changed(before, brain) == [False, False, True, False, False, True]
+
+
+def test_brain_learns_the_bandit_from_reward_alone():
+    train, held_out = make_world("bandit", 0, "train"), make_world("bandit", 0, "eval")
+    brain = _brain(train)
+    for _ in range(1200):
+        run_episode(train, brain, learn=True)
+    held_out.sync_from(train)
+    score = np.mean([run_episode(held_out, brain, learn=False)[0] for _ in range(400)])
+    assert score > 0.6  # random scores 0.35, a perfect player 0.8
+
+
+def test_drives_reward_relief_and_punish_decline():
+    drives = Drives(intero=2)
+    assert drives.feel(np.array([9.0, 0.5, 0.5])) == 0.0
+    assert drives.feel(np.array([9.0, 0.6, 0.5])) == pytest.approx(GAIN * (0.25 - 0.16))
+    assert drives.feel(np.array([9.0, 0.5, 0.5])) < 0.0
+
+
+def test_a_body_without_vitals_feels_nothing():
+    assert Drives(intero=0).feel(np.ones(3)) == 0.0
+
+
+def test_sensory_norm_centres_and_scales_any_stream():
+    rng = np.random.default_rng(0)
+    norm = SensoryNorm(2)
+    data = rng.normal([100.0, -3.0], [50.0, 0.01], size=(2000, 2))
+    for x in data:
+        norm.observe(x)
+    out = np.array([norm(x) for x in data])
+    assert np.allclose(out.mean(0), 0.0, atol=0.05) and np.allclose(out.std(0), 1.0, atol=0.05)
+
+
+def test_reward_scale_gives_dopamine_a_common_size():
+    small, large = RewardScale(0.9), RewardScale(0.9)
+    rng = np.random.default_rng(0)
+    rewards = rng.normal(size=500)
+    a = [small(0.01 * r, False) for r in rewards]
+    b = [large(100.0 * r, False) for r in rewards]
+    assert np.allclose(a[100:], b[100:], rtol=1e-6)
+
+
+def test_policy_is_a_distribution_even_for_huge_preferences():
+    probs = policy(np.array([1000.0, 0.0, -1000.0]))
+    assert probs.sum() == pytest.approx(1.0) and probs[0] == pytest.approx(1.0)
+
+
+def test_steps_to_solve_reads_the_first_solved_checkpoint():
+    assert steps_to_solve([(10, 100.0), (20, 480.0), (30, 300.0)]) == 20
+    assert steps_to_solve([(10, 100.0)]) is None
+
+
+def _synapse_change(age: int) -> list:
+    cortex = PredictiveCortex(3, (8, 8), 2, np.random.default_rng(0))
+    plastic = Plasticity(cortex, 0.8, 1.0, 2.0, False, settling=100.0)
+    plastic.ticks = age
+    before = [w.copy() for w in cortex.weights]
+    plastic.apply(cortex.sweep(np.array([1.0, -1.0, 0.5])), np.array([1.0, 0.0]), 0.5)
+    return [float(np.abs(w - b).sum()) for w, b in zip(cortex.weights, before)]
+
+
+def test_cortex_settles_with_age_while_final_synapses_stay_plastic():
+    young, old = _synapse_change(0), _synapse_change(899)
+    expected = (1 + 1 / 100) / (1 + 900 / 100)
+    assert old[0] / young[0] == pytest.approx(expected)
+    assert old[1] / young[1] == pytest.approx(expected)
+    assert old[-1] == pytest.approx(young[-1])
+
+
+def test_the_end_of_an_episode_does_not_make_the_cortex_young_again():
+    cortex = PredictiveCortex(3, (8,), 2, np.random.default_rng(0))
+    plastic = Plasticity(cortex, 0.8, 1.0, 2.0, False)
+    plastic.apply(cortex.sweep(np.ones(3)), np.array([1.0, 0.0]), 0.5)
+    plastic.reset()
+    assert plastic.ticks == 1

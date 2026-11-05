@@ -7,6 +7,7 @@ from arena.baselines.common import RandomAgent
 from arena.baselines.dqn import DQNAgent
 from arena.baselines.drive import DriveAgent
 from arena.baselines.memory import KNNAgent, LookupAgent
+from arena.baselines.mlp import MLPAgent
 from arena.baselines.ppo import PPOAgent
 from arena.baselines.sequence import SeqConfig, SequenceAgent
 from arena.protocol import Agent
@@ -15,6 +16,7 @@ BASELINES: Dict[str, Callable[[], Agent]] = {
     "random": RandomAgent,
     "lookup": LookupAgent,
     "knn_episodic": KNNAgent,
+    "mlp": MLPAgent,
     "dqn": DQNAgent,
     "ppo": PPOAgent,
     "dqn+drive": lambda: DriveAgent(DQNAgent()),
