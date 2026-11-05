@@ -33,7 +33,13 @@ BRAINS = {
     "bib3": BrainConfig(),
     "bib3_no_dopamine": BrainConfig(ganglia=GangliaConfig(dopamine_gain=0.0)),
     "bib3_frozen_cortex": BrainConfig(ganglia=GangliaConfig(frozen_cortex=True)),
+    "bib3_blind_curiosity": BrainConfig(blind_curiosity=True),
+    "bib3_no_curiosity": BrainConfig(ganglia=GangliaConfig(curiosity=0.0)),
+    "bib3_no_memory": BrainConfig(memory=1),
 }
+# Lesions that only say something in one world run only there.
+LESION_WORLDS = {"bib3_blind_curiosity": {"acrobot"}, "bib3_no_curiosity": {"acrobot"},
+                 "bib3_no_memory": {"text"}}
 AGENTS = {**BASELINES, **{name: (lambda c=cfg: BIB(c)) for name, cfg in BRAINS.items()}}
 PHASE_AGENTS = {0: [a for a in BASELINES if a != "mlp"], 1: ["mlp", *BRAINS]}
 REPORTS = Path(__file__).resolve().parents[1] / "reports"
@@ -59,12 +65,14 @@ BUDGETS: Dict[str, Budget] = {
 QUICK_FACTOR = 0.05
 
 DRIVE_ONLY = {"dqn+drive", "ppo+drive", "lookup+drive", "knn_episodic+drive"}
-# The brain has no prediction pathway yet, so it only plugs into control worlds.
-CONTROL_ONLY = {"knn_episodic", "dqn", "ppo", "mlp"} | DRIVE_ONLY | set(BRAINS)
+CONTROL_ONLY = {"knn_episodic", "dqn", "ppo", "mlp", "bib3_no_dopamine",
+                "bib3_frozen_cortex"} | DRIVE_ONLY
 PREDICTION_ONLY = {"gru", "transformer"}
 
 
 def compatible(agent: str, world: str) -> bool:
+    if agent in LESION_WORLDS:
+        return world in LESION_WORLDS[agent]
     kind = WORLDS[world].kind
     if agent in PREDICTION_ONLY:
         return kind == "prediction"

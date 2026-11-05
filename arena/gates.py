@@ -16,6 +16,9 @@ Gate = Tuple[str, bool, str]
 BRAIN = "bib3"
 SOLVED_CARTPOLE = 475.0
 MLP_MARGIN = 0.05
+ACROBOT_FLOOR = -120.0  # one seed stuck at -500 is enough to miss this
+TEXT_MARGIN = 1.10  # the plan's language gate: within 10% of the transformer
+MEMORY_LESION_BITS = 0.1
 GATED_WORLDS = ("spirals", "pong", "survival", "bandit", "cartpole")
 BRAIN_PACKAGE = Path(__file__).resolve().parents[1] / "bib3"
 
@@ -70,6 +73,31 @@ def _lesion_breaks(cells: Cells, seeds: int, lesion: str) -> Gate:
             f"{len(broken)}/{len(GATED_WORLDS)}: {', '.join(broken) or 'none'}")
 
 
+def _exploration_gates(cells: Cells, seeds: int) -> List[Gate]:
+    whole = _mean(cells, seeds, "acrobot", BRAIN)
+    gates = [(f"brain finds the Acrobot goal on every seed (mean >= {ACROBOT_FLOOR:.0f})",
+              whole >= ACROBOT_FLOOR, f"{whole:.1f}")]
+    for lesion in ("bib3_blind_curiosity", "bib3_no_curiosity"):
+        hurt = _mean(cells, seeds, "acrobot", lesion)
+        gates.append((f"brain beats {lesion} on Acrobot", whole > hurt,
+                      f"{whole:.1f} vs {hurt:.1f}"))
+    return gates
+
+
+def _text_gates(cells: Cells, seeds: int) -> List[Gate]:
+    """Bits per character, so lower is better."""
+    whole = _mean(cells, seeds, "text", BRAIN)
+    lookup = _mean(cells, seeds, "text", "lookup")
+    transformer = _mean(cells, seeds, "text", "transformer")
+    amnesic = _mean(cells, seeds, "text", "bib3_no_memory")
+    return [("brain beats n-gram lookup on held-out text", whole < lookup,
+             f"{whole:.3f} vs {lookup:.3f}"),
+            ("brain within 10% of the transformer on held-out text",
+             whole <= TEXT_MARGIN * transformer, f"{whole:.3f} vs {transformer:.3f}"),
+            (f"memory lesion costs at least {MEMORY_LESION_BITS} bits on text",
+             amnesic >= whole + MEMORY_LESION_BITS, f"{amnesic:.3f} vs {whole:.3f}")]
+
+
 def phase1_gates(cells: Cells, errors: int, seeds: int, curves: Curves) -> List[Gate]:
     def mean(world: str, agent: str) -> float:
         return _mean(cells, seeds, world, agent)
@@ -102,6 +130,7 @@ def phase1_gates(cells: Cells, errors: int, seeds: int, curves: Curves) -> List[
                   abs(silent - floor) <= 0.1, f"{silent:.3f} vs {floor:.3f}"))
     gates.append(_lesion_breaks(cells, seeds, "bib3_no_dopamine"))
     gates.append(_lesion_breaks(cells, seeds, "bib3_frozen_cortex"))
+    gates += _exploration_gates(cells, seeds) + _text_gates(cells, seeds)
     violations = scan_package(BRAIN_PACKAGE)
     gates.append(("guardrail scan of bib3/ clean", not violations, f"{len(violations)} violations"))
     return gates

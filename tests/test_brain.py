@@ -12,6 +12,7 @@ from bib3.basal_ganglia import GangliaConfig, Plasticity, RewardScale, policy
 from bib3.cortex.pc import PredictiveCortex
 from bib3.curiosity import BlindNovelty, Novelty
 from bib3.drives import GAIN, Drives
+from bib3.forecast import Forecast, ForecastConfig
 from bib3.socket import SensoryNorm
 
 
@@ -196,3 +197,61 @@ def test_novelty_does_not_learn_when_learning_is_off():
     before = brain.novelty.readout.copy()
     run_episode(world, brain, learn=False)
     assert np.array_equal(before, brain.novelty.readout)
+
+
+def _stream(period: int, length: int, size: int = 6) -> list:
+    return [np.eye(size)[i % period] for i in range(length)]
+
+
+def test_forecast_learns_a_repeating_sequence():
+    forecast = Forecast(6, 4, 0, ForecastConfig())
+    for x in _stream(3, 4000):
+        forecast.sense(x, learn=True)
+    forecast.sense(np.eye(6)[1], learn=False)
+    assert forecast.expected()[2] > 0.9
+
+
+def _pattern_accuracy(memory: int) -> float:
+    pattern = [0, 1, 0, 2]  # what follows 0 depends on what came before it
+    forecast = Forecast(3, memory, 0, ForecastConfig())
+    for i in range(6000):
+        forecast.sense(np.eye(3)[pattern[i % 4]], learn=True)
+    hits = 0
+    for i in range(400):
+        hits += int(forecast.expected().argmax() == pattern[i % 4])
+        forecast.sense(np.eye(3)[pattern[i % 4]], learn=False)
+    return hits / 400
+
+
+def test_forecast_needs_memory_when_one_symbol_is_not_enough():
+    assert _pattern_accuracy(4) > 0.95
+    assert _pattern_accuracy(1) < 0.8
+
+
+def test_forecast_is_a_distribution_and_does_not_learn_when_off():
+    forecast = Forecast(6, 4, 0, ForecastConfig())
+    forecast.sense(np.eye(6)[0], learn=False)
+    before = [w.copy() for w in forecast.cortex.weights]
+    forecast.sense(np.eye(6)[1], learn=False)
+    assert forecast.expected().sum() == pytest.approx(1.0)
+    assert all(np.array_equal(a, b) for a, b in zip(before, forecast.cortex.weights))
+
+
+def test_forecast_forgets_the_window_between_episodes():
+    forecast = Forecast(6, 4, 0, ForecastConfig())
+    forecast.sense(np.eye(6)[3], learn=False)
+    forecast.rest()
+    assert not forecast.window.any()
+
+
+def test_only_categorical_nerves_grow_a_forecast():
+    assert _brain(make_world("cartpole", 0, "train")).foresight is None
+    assert _brain(make_world("text", 0, "train")).foresight is not None
+
+
+def test_brain_predicts_held_out_symbols_through_the_same_socket():
+    train, held_out = make_world("text", 0, "train"), make_world("text", 0, "eval")
+    brain = _brain(train)
+    run_episode(train, brain, learn=True)
+    bits, _ = run_episode(held_out, brain, learn=False)
+    assert 0.0 < bits < 7.0
