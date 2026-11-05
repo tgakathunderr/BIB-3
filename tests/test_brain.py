@@ -10,6 +10,7 @@ from arena.worlds import make_world
 from bib3 import BIB, BrainConfig
 from bib3.basal_ganglia import GangliaConfig, Plasticity, RewardScale, policy
 from bib3.cortex.pc import PredictiveCortex
+from bib3.curiosity import BlindNovelty, Novelty
 from bib3.drives import GAIN, Drives
 from bib3.socket import SensoryNorm
 
@@ -166,3 +167,32 @@ def test_the_end_of_an_episode_does_not_make_the_cortex_young_again():
     plastic.apply(cortex.sweep(np.ones(3)), np.array([1.0, 0.0]), 0.5)
     plastic.reset()
     assert plastic.ticks == 1
+
+
+def test_unfamiliar_input_is_more_novel_than_familiar_input():
+    rng = np.random.default_rng(0)
+    novelty = Novelty(4, 0)
+    for _ in range(3000):
+        familiar = novelty(rng.normal(0.0, 0.1, 4))
+    assert novelty(np.full(4, 3.0)) > 1.0 > familiar
+
+
+def test_blind_curiosity_ignores_what_the_brain_senses():
+    a, b = BlindNovelty(4, 0), BlindNovelty(4, 0)
+    assert a(np.zeros(4)) == b(np.ones(4))
+
+
+def test_curiosity_fades_with_the_brains_age():
+    world = make_world("cartpole", 0, "train")
+    ganglia = _brain(world).ganglia
+    young = ganglia.wonder(1.0)
+    ganglia.actor.ticks = int(ganglia.cfg.settling)
+    assert ganglia.wonder(1.0) == pytest.approx(young / 2)
+
+
+def test_novelty_does_not_learn_when_learning_is_off():
+    world = make_world("cartpole", 0, "eval")
+    brain = _brain(world)
+    before = brain.novelty.readout.copy()
+    run_episode(world, brain, learn=False)
+    assert np.array_equal(before, brain.novelty.readout)

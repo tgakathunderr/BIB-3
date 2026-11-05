@@ -17,6 +17,7 @@ is forgotten just because nothing is happening.
 The cortex has a critical period. Its synapses grow less plastic with age,
 while the final synapses stay fully plastic. A young cortex learns fast, and a
 mature one can no longer be knocked out of a skill by a few surprising moments.
+Curiosity fades on the same clock, so a solved world is not disturbed for ever.
 """
 from __future__ import annotations
 
@@ -37,6 +38,7 @@ class GangliaConfig:
     actor_caution: float = 3.0
     leak: float = 0.5
     settling: float = 20_000.0  # ticks for cortical plasticity to halve
+    curiosity: float = 0.03  # strength of novelty as a reward, at birth
     dopamine_gain: float = 1.0  # lesion: 0 silences the broadcast
     frozen_cortex: bool = False  # lesion: only the final synapses stay plastic
 
@@ -128,12 +130,16 @@ class BasalGanglia:
         self.critic = Plasticity(critic, fade, cfg.rate, cfg.critic_caution, cfg.frozen_cortex,
                                  cfg.settling)
 
+    def wonder(self, novelty: float) -> float:
+        """What novelty is worth as reward at this age."""
+        return self.cfg.curiosity * novelty / (1.0 + self.actor.ticks / self.cfg.settling)
+
     def reinforce(self, before: Tuple[Activity, Activity], action: int, reward: float,
-                  after_value: float, terminal: bool, over: bool) -> float:
+                  after_value: float, terminal: bool, over: bool, novelty: float = 0.0) -> float:
         """One tick of learning. Returns the dopamine signal."""
         acted, valued = before
         gain = self.cfg.dopamine_gain
-        reward = self.scale(reward, over)
+        reward = self.scale(reward, over) + self.wonder(novelty)
         future = 0.0 if terminal else self.cfg.gamma * after_value
         dopamine = gain * (reward + future - float(valued.output[0]))
         self.critic.apply(valued, np.ones(1), dopamine)

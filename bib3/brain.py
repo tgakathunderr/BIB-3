@@ -8,6 +8,7 @@ import numpy as np
 
 from bib3.basal_ganglia import BasalGanglia, GangliaConfig, policy
 from bib3.cortex.pc import Activity, PredictiveCortex
+from bib3.curiosity import BlindNovelty, Novelty
 from bib3.drives import Drives
 from bib3.socket import SensoryNorm
 
@@ -16,6 +17,7 @@ from bib3.socket import SensoryNorm
 class BrainConfig:
     hidden: Tuple[int, ...] = (128, 128)
     ganglia: GangliaConfig = field(default_factory=GangliaConfig)
+    blind_curiosity: bool = False  # control: random signal in place of novelty
 
 
 class Brain:
@@ -31,6 +33,7 @@ class Brain:
                                       empty_input=empty)
         self.critic = PredictiveCortex(nerves.size, cfg.hidden, 1, self.rng, empty_input=empty)
         self.ganglia = BasalGanglia(self.actor, self.critic, cfg.ganglia)
+        self.novelty = (BlindNovelty if cfg.blind_curiosity else Novelty)(nerves.size, seed)
         self.before: Optional[Tuple[Activity, Activity]] = None
         self.action = 0
 
@@ -48,9 +51,10 @@ class Brain:
     def act(self, obs: np.ndarray, reward: float, learn: bool) -> int:
         felt = reward + self.drives.feel(obs)
         x = self._scaled(obs, learn)
+        novel = self.novelty(x) if learn else 0.0
         if learn and self.before is not None:
             value = float(self.critic.sweep(x).output[0])
-            self.ganglia.reinforce(self.before, self.action, felt, value, False, False)
+            self.ganglia.reinforce(self.before, self.action, felt, value, False, False, novel)
         acted, valued = self.actor.sweep(x), self.critic.sweep(x)
         self.action = self._choose(acted.output, learn)
         self.before = (acted, valued)
@@ -59,10 +63,11 @@ class Brain:
     def end(self, obs: Optional[np.ndarray], reward: float, terminal: bool, learn: bool) -> None:
         felt = reward + self.drives.feel(obs)
         if learn and self.before is not None:
-            value = 0.0
+            value, novel = 0.0, 0.0
             if obs is not None and not terminal:
-                value = float(self.critic.sweep(self._scaled(obs, learn)).output[0])
-            self.ganglia.reinforce(self.before, self.action, felt, value, terminal, True)
+                x = self._scaled(obs, learn)
+                value, novel = float(self.critic.sweep(x).output[0]), self.novelty(x)
+            self.ganglia.reinforce(self.before, self.action, felt, value, terminal, True, novel)
         self.before = None
         self.drives.rest()
 
