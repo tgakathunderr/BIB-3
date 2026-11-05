@@ -19,7 +19,7 @@ class BrainConfig:
     hidden: Tuple[int, ...] = (128, 128)
     ganglia: GangliaConfig = field(default_factory=GangliaConfig)
     blind_curiosity: bool = False  # control: random signal in place of novelty
-    memory: int = 8  # recent categorical inputs the forecast can see; lesion: 1
+    memory: int = 4  # recent categorical inputs the forecast can see; lesion: 1
     forecast: ForecastConfig = field(default_factory=ForecastConfig)
 
 

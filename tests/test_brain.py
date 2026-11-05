@@ -255,3 +255,13 @@ def test_brain_predicts_held_out_symbols_through_the_same_socket():
     run_episode(train, brain, learn=True)
     bits, _ = run_episode(held_out, brain, learn=False)
     assert 0.0 < bits < 7.0
+
+
+def test_forecast_steps_shrink_with_age_and_survive_episodes():
+    forecast = Forecast(6, 2, 0, ForecastConfig())
+    young = forecast.step_size()
+    for x in _stream(3, 50):
+        forecast.sense(x, learn=True)
+    forecast.rest()
+    assert forecast.ticks == 49
+    assert forecast.step_size() < young
