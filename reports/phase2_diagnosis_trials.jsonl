@@ -1,0 +1,16 @@
+{"variant": "exact", "world": "spirals", "seed": 905, "final": 0.886, "curve": [0.28, 0.18, 0.16, 0.53, 0.51, 0.77, 0.84, 0.87], "actor_alignment": [1.0, 1.0], "critic_alignment": [1.0, 1.0]}
+{"variant": "local_no_empty", "world": "spirals", "seed": 905, "final": 0.274, "curve": [0.35, 0.23, 0.2, 0.3, 0.36, 0.31, 0.28, 0.28], "actor_alignment": [0.031, 0.327], "critic_alignment": [0.046, 0.141]}
+{"variant": "exact", "world": "spirals", "seed": 906, "final": 0.936, "curve": [0.28, 0.23, 0.33, 0.48, 0.66, 0.77, 0.94, 0.96], "actor_alignment": [1.0, 1.0], "critic_alignment": [1.0, 1.0]}
+{"variant": "local", "world": "spirals", "seed": 906, "final": 0.316, "curve": [0.28, 0.25, 0.23, 0.39, 0.22, 0.23, 0.22, 0.32], "actor_alignment": [0.024, 0.376], "critic_alignment": [0.055, 0.359]}
+{"variant": "local", "world": "spirals", "seed": 905, "final": 0.292, "curve": [0.32, 0.22, 0.23, 0.3, 0.22, 0.32, 0.28, 0.37], "actor_alignment": [0.041, 0.43], "critic_alignment": [0.055, 0.408]}
+{"variant": "local_no_empty", "world": "spirals", "seed": 906, "final": 0.36, "curve": [0.36, 0.26, 0.25, 0.44, 0.28, 0.22, 0.21, 0.37], "actor_alignment": [0.024, 0.333], "critic_alignment": [0.05, 0.074]}
+{"variant": "exact_no_empty", "world": "spirals", "seed": 906, "final": 0.354, "curve": [0.26, 0.26, 0.26, 0.45, 0.18, 0.21, 0.21, 0.36], "actor_alignment": [1.0, 1.0], "critic_alignment": [1.0, 1.0]}
+{"variant": "exact_no_empty", "world": "spirals", "seed": 905, "final": 0.262, "curve": [0.25, 0.16, 0.23, 0.3, 0.04, 0.28, 0.24, 0.33], "actor_alignment": [1.0, 1.0], "critic_alignment": [1.0, 1.0]}
+{"variant": "exact_no_empty", "world": "pong", "seed": 905, "final": 2.367, "curve": [-0.7, -0.9, -0.5, 0.1, 0.9, 7.0, 0.9, 1.6], "actor_alignment": [1.0, 1.0], "critic_alignment": [1.0, 1.0]}
+{"variant": "exact_no_empty", "world": "pong", "seed": 906, "final": 0.6, "curve": [-0.8, -0.6, -0.2, -0.5, -0.4, 0.9, -0.1, 3.5], "actor_alignment": [1.0, 1.0], "critic_alignment": [1.0, 1.0]}
+{"variant": "local", "world": "pong", "seed": 905, "final": 3.767, "curve": [-0.9, -1.0, -0.8, -0.7, -0.8, -0.8, 0.3, 5.1], "actor_alignment": [0.0, 0.181], "critic_alignment": [0.006, 0.435]}
+{"variant": "local_no_empty", "world": "pong", "seed": 905, "final": -0.833, "curve": [-0.9, -0.5, -0.9, -0.7, -0.9, -0.9, -0.8, -0.8], "actor_alignment": [-0.004, 0.148], "critic_alignment": [0.002, 0.572]}
+{"variant": "exact", "world": "pong", "seed": 905, "final": 10.933, "curve": [-0.1, 10.8, 12.1, 10.9, 11.9, 10.7, 9.6, 10.9], "actor_alignment": [1.0, 1.0], "critic_alignment": [1.0, 1.0]}
+{"variant": "exact", "world": "pong", "seed": 906, "final": 10.8, "curve": [-0.7, 9.9, 9.0, 9.4, 10.9, 12.3, 10.8, 9.7], "actor_alignment": [1.0, 1.0], "critic_alignment": [1.0, 1.0]}
+{"variant": "local_no_empty", "world": "pong", "seed": 906, "final": -0.933, "curve": [-0.6, -1.0, -0.9, -0.8, -0.8, -0.8, -0.8, -0.9], "actor_alignment": [0.004, 0.145], "critic_alignment": [0.021, 0.436]}
+{"variant": "local", "world": "pong", "seed": 906, "final": -0.533, "curve": [-0.9, -1.0, -0.8, -0.9, -0.9, -0.7, -0.8, 0.2], "actor_alignment": [0.004, 0.205], "critic_alignment": [0.027, 0.437]}

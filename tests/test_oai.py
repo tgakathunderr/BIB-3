@@ -14,6 +14,14 @@ def _credit_below_the_top(top_weights: np.ndarray) -> np.ndarray:
     return cortex.tags(activity, np.array([1.0, 0.0, -1.0])).weights[0]
 
 
+def test_feedback_is_born_unrelated_to_the_forward_weights():
+    """Starting feedback as an exact copy would be backprop by construction."""
+    cortex = PredictiveCortex(4, (64, 64), 8, np.random.default_rng(0), sparsity=0.0)
+    for forward, back in zip(cortex.weights[1:], cortex.feedback):
+        f, b = forward.T.ravel(), back.ravel()
+        assert abs(f @ b) / (np.linalg.norm(f) * np.linalg.norm(b)) < 0.1
+
+
 def test_feedback_never_reads_the_forward_weights_above_a_layer():
     """No weight transport: activity is held fixed, so if changing the forward
     weights above a layer changes its credit, they were read backwards."""

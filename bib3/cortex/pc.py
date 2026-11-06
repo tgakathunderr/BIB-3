@@ -5,12 +5,13 @@ from below, so depth does not wash the signal out. Errors flow down through
 separate feedback synapses, never through the forward weights. A synapse's tag
 is just (post-synaptic error) x (pre-synaptic rate).
 
-Each feedback synapse joins the same two neurons as a forward synapse and sees
-the same activity, so it changes by the same amount, and both slowly forget
-(Kolen & Pollack 1994; Akrout et al. 2019). Their shared history makes feedback
-come to resemble the forward weights over time, without either ever reading
-the other. Credit is therefore an estimate that improves with experience, not
-backprop's exact gradient, and ``tests/test_oai.py`` holds that line.
+Feedback synapses are born random and learn in two local ways (Akrout et al.
+2019). Each joins the same two neurons as a forward synapse and sees the same
+activity, so it changes by the same amount. And in a brief burst of noise each
+tick, it learns from how its own two neurons fire together: the weight mirror.
+Feedback comes to resemble the forward weights without either reading the
+other, so credit is an estimate that improves with experience, not backprop's
+exact gradient. ``tests/test_oai.py`` holds that line.
 """
 from __future__ import annotations
 
@@ -51,6 +52,7 @@ class Core:
 class PredictiveCortex:
     NORM_EPS = 1e-5
     LEAK = 0.01
+    MIRROR = 0.003  # share of feedback renewed by each noise burst
 
     def __init__(self, inputs: int, hidden: Sequence[int], outputs: int,
                  rng: np.random.Generator, sparsity: float = 0.9,
@@ -74,6 +76,8 @@ class PredictiveCortex:
         self._end_biases = [biases[0], biases[-1]]
         self._top_feedback = feedback[-1]
         self.gain = 1.0 / np.sqrt(len(hidden))  # keeps the stream's size steady with depth
+        self.noise = np.random.default_rng(int(rng.integers(2**31)))
+        self.bursts = 0
 
     @staticmethod
     def _sparse(n_out: int, n_in: int, sparsity: float, rng: np.random.Generator) -> np.ndarray:
@@ -157,10 +161,19 @@ class PredictiveCortex:
     def adjust(self, weights: List[np.ndarray], biases: List[np.ndarray],
                forget: List[float]) -> None:
         """Apply synaptic changes. Each feedback synapse changes as its forward
-        partner does, and ``forget`` fades each layer's synapses a little."""
-        wires = self.feedback
+        partner does, and ``forget`` fades each layer's forward synapses a little."""
         self.weights = [(1.0 - f) * w + d for w, d, f in zip(self.weights, weights, forget)]
         self.biases = [b + d for b, d in zip(self.biases, biases)]
-        grown = [(1.0 - f) * wire + d.T for wire, d, f in zip(wires, weights[1:], forget[1:])]
+        self._mirror(weights[1:])
+
+    def _mirror(self, changes: List[np.ndarray]) -> None:
+        """A noise burst: neurons fire at random, and each feedback synapse moves
+        towards how its two neurons fired together. Young feedback moves fastest."""
+        self.bursts += 1
+        mix = max(self.MIRROR, 1.0 / self.bursts)
+        grown = []
+        for wire, w, change in zip(self.feedback, self.weights[1:], changes):
+            below = self.noise.normal(size=w.shape[1])
+            grown.append((1.0 - mix) * wire + mix * np.outer(below, w @ below) + change.T)
         self.core.feedback = grown[:-1]
         self._top_feedback = grown[-1]
