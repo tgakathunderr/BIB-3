@@ -11,6 +11,7 @@ from bib3.cortex.pc import Activity, Core, PredictiveCortex
 from bib3.curiosity import BlindNovelty, Novelty
 from bib3.drives import Drives
 from bib3.forecast import Forecast, ForecastConfig
+from bib3.memory import MemoryConfig, WorkingMemory
 from bib3.socket import SensoryNorm
 
 
@@ -19,8 +20,9 @@ class BrainConfig:
     hidden: Tuple[int, ...] = (128, 128)
     ganglia: GangliaConfig = field(default_factory=GangliaConfig)
     blind_curiosity: bool = False  # control: random signal in place of novelty
-    memory: int = 4  # recent categorical inputs the forecast can see; lesion: 1
+    memory: int = 4  # recent inputs the forecast can see; lesion: 1
     forecast: ForecastConfig = field(default_factory=ForecastConfig)
+    held: MemoryConfig = field(default_factory=MemoryConfig)
 
 
 class Brain:
@@ -34,15 +36,17 @@ class Brain:
         # A frozen cortex could never grow input wiring, so that lesion keeps random wiring.
         empty = not cfg.ganglia.frozen_cortex
         acting, valuing = cores or (None, None)
-        self.actor = PredictiveCortex(nerves.size, cfg.hidden, motor.size, self.rng,
+        self.categorical = nerves.kind == "categorical"
+        self.working = WorkingMemory(nerves.size, seed, cfg.held)
+        mind = nerves.size + cfg.held.width
+        self.actor = PredictiveCortex(mind, cfg.hidden, motor.size, self.rng,
                                       empty_input=empty, core=acting)
-        self.critic = PredictiveCortex(nerves.size, cfg.hidden, 1, self.rng, empty_input=empty,
+        self.critic = PredictiveCortex(mind, cfg.hidden, 1, self.rng, empty_input=empty,
                                        core=valuing)
         self.ganglia = BasalGanglia(self.actor, self.critic, cfg.ganglia)
         self.novelty = (BlindNovelty if cfg.blind_curiosity else Novelty)(nerves.size, seed)
-        self.foresight = None
-        if nerves.kind == "categorical":
-            self.foresight = Forecast(nerves.size, cfg.memory, seed, cfg.forecast)
+        self.foresight = Forecast(nerves.size, cfg.memory, seed, cfg.forecast, self.categorical,
+                                  cfg.held.width)
         self.before: Optional[Tuple[Activity, Activity]] = None
         self.action = 0
 
@@ -59,14 +63,16 @@ class Brain:
 
     def act(self, obs: np.ndarray, reward: float, learn: bool) -> int:
         felt = reward + self.drives.feel(obs)
-        if self.foresight is not None:
-            self.foresight.sense(np.asarray(obs, dtype=np.float64), learn)
         x = self._scaled(obs, learn)
+        sensed = np.asarray(obs, dtype=np.float64) if self.categorical else x
+        held = self.working.sense(sensed)
+        self.foresight.sense(sensed, learn, held)
         novel = self.novelty(x) if learn else 0.0
+        mind = np.concatenate([x, held])
         if learn and self.before is not None:
-            value = float(self.critic.sweep(x).output[0])
+            value = float(self.critic.sweep(mind).output[0])
             self.ganglia.reinforce(self.before, self.action, felt, value, False, False, novel)
-        acted, valued = self.actor.sweep(x), self.critic.sweep(x)
+        acted, valued = self.actor.sweep(mind), self.critic.sweep(mind)
         self.action = self._choose(acted.output, learn)
         self.before = (acted, valued)
         return self.action
@@ -77,17 +83,16 @@ class Brain:
             value, novel = 0.0, 0.0
             if obs is not None and not terminal:
                 x = self._scaled(obs, learn)
-                value, novel = float(self.critic.sweep(x).output[0]), self.novelty(x)
+                mind = np.concatenate([x, self.working.state])
+                value, novel = float(self.critic.sweep(mind).output[0]), self.novelty(x)
             self.ganglia.reinforce(self.before, self.action, felt, value, terminal, True, novel)
         self.before = None
         self.drives.rest()
-        if self.foresight is not None:
-            self.foresight.rest()
+        self.foresight.rest()
 
     def predict(self) -> np.ndarray:
-        if self.foresight is None:
-            raise NotImplementedError("only categorical nerves have a forecast so far")
-        return self.foresight.expected()
+        guess = self.foresight.expected()
+        return guess if self.categorical else self.norm.restore(guess)
 
 
 class BIB:

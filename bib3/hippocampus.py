@@ -1,0 +1,90 @@
+"""Hippocampus: one-shot memory, recalled by similarity to the present.
+
+Each moment is stored at once, as a pattern of what was happening (the key)
+paired with what came next (the value). The current moment then cues whichever
+stored keys it resembles, and competition between them lets the closest win, as
+in a modern Hopfield network. Nothing here is trained: a memory is written in a
+single Hebbian step, which is what lets the brain use something it has seen
+only once.
+
+Memory comes in two spans, each answering with what it recalls and how familiar
+the moment feels, so the cortex can tell when a memory is worth trusting. Recent
+memory is small and covers the episode being lived, so old look-alikes cannot
+drown it out. Lasting memory keeps what was lived while learning. A brain that
+is not learning still has recent memory, as it has working memory, but nothing
+it lives through then reaches lasting memory.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Tuple
+
+import numpy as np
+
+SEED_OFFSET = 3701
+
+
+@dataclass(frozen=True)
+class HippocampusConfig:
+    slots: int = 4096  # lasting memories, oldest overwritten first
+    recent: int = 32  # memories of the last few moments
+    code: int = 128  # size of a key
+    sharpness: float = 30.0  # how strongly the closest memory wins
+    certainty: float = 20.0  # how quickly familiarity falls as a match weakens
+
+
+class Store:
+    """A ring of key and value patterns."""
+
+    def __init__(self, slots: int, code: int, size: int) -> None:
+        self.keys = np.zeros((slots, code))
+        self.values = np.zeros((slots, size))
+        self.count = 0
+
+    def write(self, key: np.ndarray, value: np.ndarray) -> None:
+        self.keys[self.count % len(self.keys)] = key
+        self.values[self.count % len(self.keys)] = value
+        self.count += 1
+
+    def filled(self) -> int:
+        return min(self.count, len(self.keys))
+
+
+class Hippocampus:
+    def __init__(self, cue: int, size: int, seed: int, cfg: HippocampusConfig) -> None:
+        rng = np.random.default_rng(seed + SEED_OFFSET)
+        self.size = size
+        self.cfg = cfg
+        self.project = rng.normal(size=(cfg.code, cue)) / np.sqrt(cue)
+        self.lasting = Store(cfg.slots, cfg.code, size)
+        self.fresh = Store(cfg.recent, cfg.code, size)
+
+    def key(self, cue: np.ndarray) -> np.ndarray:
+        code = self.project @ cue
+        return code / (np.linalg.norm(code) + 1e-9)
+
+    def store(self, cue: np.ndarray, value: np.ndarray, lasting: bool) -> None:
+        key = self.key(cue)
+        self.fresh.write(key, value)
+        if lasting:
+            self.lasting.write(key, value)
+
+    def read(self, store: Store, key: np.ndarray) -> Tuple[np.ndarray, float]:
+        """What one span of memory recalls, and how familiar the moment feels."""
+        filled = store.filled()
+        if filled == 0:
+            return np.zeros(self.size), 0.0
+        match = store.keys[:filled] @ key
+        best = float(match.max())
+        weights = np.exp(self.cfg.sharpness * (match - best))
+        recalled = (weights / weights.sum()) @ store.values[:filled]
+        return recalled, float(np.exp(-self.cfg.certainty * (1.0 - best)))
+
+    def recall(self, cue: np.ndarray) -> np.ndarray:
+        key = self.key(cue)
+        recent, near = self.read(self.fresh, key)
+        lasting, known = self.read(self.lasting, key)
+        return np.concatenate([recent, [near], lasting, [known]])
+
+    def rest(self) -> None:
+        self.fresh.count = 0

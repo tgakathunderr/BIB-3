@@ -1,0 +1,60 @@
+"""Motor systems: turning cortical output into action, and action back into credit.
+
+The basal ganglia reinforce whatever was just done, by the same rule for any
+body. A motor system only says how output becomes an action, and which output
+pattern to credit afterwards.
+"""
+from __future__ import annotations
+
+from typing import Protocol, Union
+
+import numpy as np
+
+Move = Union[int, np.ndarray]
+SPREAD = 0.3  # how widely continuous movements explore around the intended one
+
+
+def policy(preferences: np.ndarray) -> np.ndarray:
+    shifted = np.exp(preferences - preferences.max())
+    return shifted / shifted.sum()
+
+
+class Motor(Protocol):
+    def choose(self, output: np.ndarray, learn: bool, rng: np.random.Generator) -> Move:
+        """The action for this output; exploring only while learning."""
+
+    def credit(self, output: np.ndarray, action: Move) -> np.ndarray:
+        """Which way to push the output to make this action more likely."""
+
+    def strength(self, output: np.ndarray, action: Move) -> float:
+        """How strongly the output favoured this action."""
+
+
+class Choice:
+    """One of a set of discrete actions."""
+
+    def choose(self, output: np.ndarray, learn: bool, rng: np.random.Generator) -> Move:
+        return int(rng.choice(len(output), p=policy(output))) if learn else int(output.argmax())
+
+    def credit(self, output: np.ndarray, action: Move) -> np.ndarray:
+        return np.eye(len(output))[int(action)] - policy(output)
+
+    def strength(self, output: np.ndarray, action: Move) -> float:
+        return float(output[int(action)])
+
+
+class Movement:
+    """A vector of continuous values: an intended movement plus exploring noise."""
+
+    def choose(self, output: np.ndarray, learn: bool, rng: np.random.Generator) -> Move:
+        return output + SPREAD * rng.normal(size=len(output)) if learn else output.copy()
+
+    def credit(self, output: np.ndarray, action: Move) -> np.ndarray:
+        return (np.asarray(action) - output) / SPREAD
+
+    def strength(self, output: np.ndarray, action: Move) -> float:
+        return 0.0
+
+
+def motor_for(kind: str) -> Motor:
+    return Movement() if kind == "continuous" else Choice()

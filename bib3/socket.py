@@ -21,6 +21,12 @@ class SensoryNorm:
         self.mean = self.mean + delta / self.n
         self.m2 = self.m2 + delta * (x - self.mean)
 
+    def restore(self, scaled: np.ndarray) -> np.ndarray:
+        """Undo the scaling, for reporting a prediction in the world's own units."""
+        if self.n < 2:
+            return self.mean + scaled
+        return self.mean + scaled * (np.sqrt(self.m2 / (self.n - 1)) + 1e-6)
+
     def __call__(self, x: np.ndarray) -> np.ndarray:
         if self.n < 2:
             return np.zeros_like(x, dtype=np.float64)

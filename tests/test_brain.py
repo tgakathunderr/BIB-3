@@ -12,7 +12,10 @@ from bib3.basal_ganglia import GangliaConfig, Plasticity, RewardScale, policy
 from bib3.cortex.pc import PredictiveCortex
 from bib3.curiosity import BlindNovelty, Novelty
 from bib3.drives import GAIN, Drives
+from arena.worlds.generated import make_family
 from bib3.forecast import Forecast, ForecastConfig
+from bib3.hippocampus import Hippocampus, HippocampusConfig
+from bib3.memory import MemoryConfig, WorkingMemory
 from bib3.socket import SensoryNorm
 
 
@@ -245,9 +248,40 @@ def test_forecast_forgets_the_window_between_episodes():
     assert not forecast.window.any()
 
 
-def test_only_categorical_nerves_grow_a_forecast():
-    assert _brain(make_world("cartpole", 0, "train")).foresight is None
-    assert _brain(make_world("text", 0, "train")).foresight is not None
+def test_every_kind_of_sense_is_forecast_in_its_own_units():
+    world = make_family("signal", 0, "train")
+    brain = _brain(world)
+    brain.act(world.reset(), 0.0, True)
+    assert brain.predict().shape == (world.nerves.size,)
+    assert _brain(make_world("text", 0, "train")).predict is not None
+
+
+def test_real_senses_become_predictable_with_experience():
+    train, held_out = make_family("signal", 0, "train"), make_family("signal", 0, "eval")
+    brain = _brain(train)
+    before = run_episode(held_out, brain, learn=False)[0]
+    for _ in range(40):
+        run_episode(train, brain, learn=True)
+    assert run_episode(held_out, brain, learn=False)[0] < before
+
+
+def test_working_memory_outlasts_the_moment_and_the_episode():
+    held = WorkingMemory(3, 0, MemoryConfig())
+    first = held.sense(np.array([1.0, 0.0, 0.0])).copy()
+    for _ in range(10):
+        after = held.sense(np.zeros(3))
+    other = WorkingMemory(3, 0, MemoryConfig())
+    other.sense(np.array([0.0, 1.0, 0.0]))
+    for _ in range(10):
+        different = other.sense(np.zeros(3))
+    assert np.abs(after - different).max() > 0.01
+    assert first.shape == (256,)
+
+
+def test_a_memory_lesion_leaves_the_brain_working():
+    world = make_world("cartpole", 0, "train")
+    brain = _brain(world, BrainConfig(held=MemoryConfig(width=0)))
+    assert run_episode(world, brain, learn=True)[1] > 0
 
 
 def test_brain_predicts_held_out_symbols_through_the_same_socket():
@@ -302,3 +336,68 @@ def test_separate_architectures_share_nothing():
     a = BIB().plug(world.nerves, world.motor, 0)
     b = BIB().plug(world.nerves, world.motor, 0)
     assert a.actor.weights[1] is not b.actor.weights[1]
+
+
+def _hippocampus(slots: int = 64) -> Hippocampus:
+    return Hippocampus(6, 3, 0, HippocampusConfig(slots=slots, recent=8))
+
+
+def _lasting(memory: Hippocampus, cue: np.ndarray) -> np.ndarray:
+    return memory.read(memory.lasting, memory.key(cue))[0]
+
+
+def test_one_exposure_is_enough_to_recall_what_came_next():
+    memory = _hippocampus()
+    cues = np.random.default_rng(0).normal(size=(20, 6))
+    for i, cue in enumerate(cues):
+        memory.store(cue, np.eye(3)[i % 3], lasting=True)
+    for i, cue in enumerate(cues):
+        assert _lasting(memory, cue).argmax() == i % 3
+
+
+def test_a_similar_moment_recalls_the_memory_it_resembles():
+    memory = _hippocampus()
+    rng = np.random.default_rng(1)
+    cue, other = rng.normal(size=6), rng.normal(size=6)
+    memory.store(cue, np.eye(3)[0], lasting=True)
+    memory.store(other, np.eye(3)[1], lasting=True)
+    assert _lasting(memory, cue + 0.05 * rng.normal(size=6)).argmax() == 0
+
+
+def test_familiarity_says_whether_a_moment_has_been_seen():
+    memory = _hippocampus()
+    rng = np.random.default_rng(3)
+    seen = rng.normal(size=6)
+    memory.store(seen, np.eye(3)[0], lasting=True)
+    familiar = memory.read(memory.lasting, memory.key(seen))[1]
+    strange = memory.read(memory.lasting, memory.key(rng.normal(size=6)))[1]
+    assert familiar > 0.9 > strange
+
+
+def test_recent_memory_is_not_drowned_out_by_old_look_alikes():
+    memory = _hippocampus()
+    cue = np.ones(6)
+    for _ in range(40):
+        memory.store(cue, np.eye(3)[0], lasting=True)
+    memory.rest()
+    memory.store(cue, np.eye(3)[1], lasting=True)
+    assert memory.read(memory.fresh, memory.key(cue))[0].argmax() == 1
+
+
+def test_nothing_lived_with_learning_off_reaches_lasting_memory():
+    memory = _hippocampus()
+    cue = np.ones(6)
+    memory.store(cue, np.eye(3)[2], lasting=False)
+    assert memory.read(memory.fresh, memory.key(cue))[0].argmax() == 2
+    memory.rest()
+    assert not memory.recall(cue).any()
+
+
+def test_oldest_memories_give_way_when_the_store_is_full():
+    memory = _hippocampus(slots=2)
+    rng = np.random.default_rng(2)
+    first = rng.normal(size=6)
+    memory.store(first, np.eye(3)[0], lasting=True)
+    for _ in range(2):
+        memory.store(rng.normal(size=6), np.eye(3)[1], lasting=True)
+    assert _lasting(memory, first).argmax() == 1
