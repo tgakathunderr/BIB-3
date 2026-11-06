@@ -26,6 +26,7 @@ from typing import List, Tuple
 
 import numpy as np
 
+from bib3.motor import Choice, Motor, Move, policy
 from bib3.cortex.pc import Activity, PredictiveCortex, Tags
 
 
@@ -127,15 +128,11 @@ class Plasticity:
         return [wiring] + [core] * (len(self.cortex.weights) - 2) + [step]
 
 
-def policy(preferences: np.ndarray) -> np.ndarray:
-    shifted = np.exp(preferences - preferences.max())
-    return shifted / shifted.sum()
-
-
 class BasalGanglia:
     def __init__(self, actor: PredictiveCortex, critic: PredictiveCortex,
-                 cfg: GangliaConfig) -> None:
+                 cfg: GangliaConfig, motor: Motor = Choice()) -> None:
         self.cfg = cfg
+        self.motor = motor
         self.scale = RewardScale(cfg.gamma)
         fade = cfg.gamma * cfg.trace_decay
         self.actor = Plasticity(actor, fade, cfg.rate, cfg.actor_caution, cfg.frozen_cortex,
@@ -147,7 +144,7 @@ class BasalGanglia:
         """What novelty is worth as reward at this age."""
         return self.cfg.curiosity * novelty / (1.0 + self.actor.ticks / self.cfg.settling)
 
-    def reinforce(self, before: Tuple[Activity, Activity], action: int, reward: float,
+    def reinforce(self, before: Tuple[Activity, Activity], action: Move, reward: float,
                   after_value: float, terminal: bool, over: bool, novelty: float = 0.0) -> float:
         """One tick of learning. Returns the dopamine signal."""
         acted, valued = before
@@ -156,8 +153,8 @@ class BasalGanglia:
         future = 0.0 if terminal else self.cfg.gamma * after_value
         dopamine = gain * (reward + future - float(valued.output[0]))
         self.critic.apply(valued, np.ones(1), dopamine)
-        chosen = np.eye(len(acted.output))[action] - policy(acted.output)
-        leak = self.cfg.leak * min(abs(dopamine), 1.0) * float(acted.output[action])
+        chosen = self.motor.credit(acted.output, action)
+        leak = self.cfg.leak * min(abs(dopamine), 1.0) * self.motor.strength(acted.output, action)
         self.actor.apply(acted, chosen, dopamine, -leak)
         if over:
             self.critic.reset()

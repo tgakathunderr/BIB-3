@@ -401,3 +401,15 @@ def test_oldest_memories_give_way_when_the_store_is_full():
     for _ in range(2):
         memory.store(rng.normal(size=6), np.eye(3)[1], lasting=True)
     assert _lasting(memory, first).argmax() == 1
+
+
+def test_a_continuous_body_gets_a_vector_and_learns_to_aim():
+    train, held_out = make_family("reach", 0, "train"), make_family("reach", 0, "eval")
+    brain = _brain(train)
+    assert brain.act(train.reset(), 0.0, True).shape == (train.motor.size,)
+    brain.end(None, 0.0, True, True)
+    before = np.mean([run_episode(held_out, brain, learn=False)[0] for _ in range(100)])
+    for _ in range(3000):
+        run_episode(train, brain, learn=True)
+    after = np.mean([run_episode(held_out, brain, learn=False)[0] for _ in range(100)])
+    assert after > before

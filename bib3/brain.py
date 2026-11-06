@@ -6,12 +6,13 @@ from typing import Optional, Tuple
 
 import numpy as np
 
-from bib3.basal_ganglia import BasalGanglia, GangliaConfig, policy
+from bib3.basal_ganglia import BasalGanglia, GangliaConfig
 from bib3.cortex.pc import Activity, Core, PredictiveCortex
 from bib3.curiosity import BlindNovelty, Novelty
 from bib3.drives import Drives
 from bib3.forecast import Forecast, ForecastConfig
 from bib3.memory import MemoryConfig, WorkingMemory
+from bib3.motor import Move, motor_for
 from bib3.socket import SensoryNorm
 
 
@@ -43,7 +44,8 @@ class Brain:
                                       empty_input=empty, core=acting)
         self.critic = PredictiveCortex(mind, cfg.hidden, 1, self.rng, empty_input=empty,
                                        core=valuing)
-        self.ganglia = BasalGanglia(self.actor, self.critic, cfg.ganglia)
+        self.motor = motor_for(motor.kind)
+        self.ganglia = BasalGanglia(self.actor, self.critic, cfg.ganglia, self.motor)
         self.novelty = (BlindNovelty if cfg.blind_curiosity else Novelty)(nerves.size, seed)
         self.foresight = Forecast(nerves.size, cfg.memory, seed, cfg.forecast, self.categorical,
                                   cfg.held.width)
@@ -56,12 +58,7 @@ class Brain:
             self.norm.observe(x)
         return self.norm(x)
 
-    def _choose(self, logits: np.ndarray, learn: bool) -> int:
-        if not learn:
-            return int(logits.argmax())
-        return int(self.rng.choice(len(logits), p=policy(logits)))
-
-    def act(self, obs: np.ndarray, reward: float, learn: bool) -> int:
+    def act(self, obs: np.ndarray, reward: float, learn: bool) -> Move:
         felt = reward + self.drives.feel(obs)
         x = self._scaled(obs, learn)
         sensed = np.asarray(obs, dtype=np.float64) if self.categorical else x
@@ -73,7 +70,7 @@ class Brain:
             value = float(self.critic.sweep(mind).output[0])
             self.ganglia.reinforce(self.before, self.action, felt, value, False, False, novel)
         acted, valued = self.actor.sweep(mind), self.critic.sweep(mind)
-        self.action = self._choose(acted.output, learn)
+        self.action = self.motor.choose(acted.output, learn, self.rng)
         self.before = (acted, valued)
         return self.action
 

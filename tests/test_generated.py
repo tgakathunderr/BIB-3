@@ -58,9 +58,14 @@ def test_reach_refuses_a_discrete_answer_so_failure_is_never_silent():
         world.step(1)
 
 
-def test_a_body_the_brain_cannot_use_is_reported_not_hidden():
-    row = run_probe("reach", 0, budget=50)
-    assert "cannot" in row
+class NoBody:
+    def plug(self, nerves, motor, seed):
+        raise NotImplementedError("no way to drive this body")
+
+
+def test_a_body_the_brain_cannot_use_is_reported_not_hidden(monkeypatch):
+    monkeypatch.setattr("arena.probes.BIB", NoBody)
+    assert "cannot" in run_probe("reach", 0, budget=50)
 
 
 def test_shifting_rule_reaches_the_eval_world():
