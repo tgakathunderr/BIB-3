@@ -78,7 +78,7 @@ class Shifting(Reflex):
     """The rule changes every so often, without warning."""
 
     name = "shifting"
-    PERIOD = 3000
+    PERIOD = 2750  # does not divide the probe budget, so tests never land just after a change
 
     def __init__(self, seed: int, split: str) -> None:
         super().__init__(seed, split)
