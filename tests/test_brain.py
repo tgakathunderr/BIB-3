@@ -149,6 +149,7 @@ def _synapse_change(age: int) -> list:
     cortex = PredictiveCortex(3, (8, 8), 2, np.random.default_rng(0))
     plastic = Plasticity(cortex, 0.8, 1.0, 2.0, False, settling=100.0)
     plastic.ticks = age
+    plastic.cortex.core.ticks = age
     before = [w.copy() for w in cortex.weights]
     plastic.apply(cortex.sweep(np.array([1.0, -1.0, 0.5])), np.array([1.0, 0.0]), 0.5)
     return [float(np.abs(w - b).sum()) for w, b in zip(cortex.weights, before)]
@@ -265,3 +266,39 @@ def test_forecast_steps_shrink_with_age_and_survive_episodes():
     forecast.rest()
     assert forecast.ticks == 49
     assert forecast.step_size() < young
+
+
+def _two_bodies(cfg: BrainConfig = BrainConfig()):
+    bib = BIB(cfg)
+    first, second = make_world("spirals", 0, "train"), make_world("pong", 0, "train")
+    return bib.plug(first.nerves, first.motor, 0), bib.plug(second.nerves, second.motor, 0), second
+
+
+def test_one_brain_shares_its_core_across_bodies_but_not_its_wiring():
+    a, b, _ = _two_bodies()
+    assert a.actor.weights[1] is b.actor.weights[1]
+    assert a.critic.weights[1] is b.critic.weights[1]
+    assert a.actor.weights[0].shape != b.actor.weights[0].shape
+
+
+def test_learning_in_one_body_reaches_the_core_of_the_other():
+    a, b, world = _two_bodies()
+    before = a.actor.weights[1]
+    run_episode(world, b, learn=True)
+    assert a.actor.weights[1] is b.actor.weights[1]
+    assert not np.array_equal(before, a.actor.weights[1])
+
+
+def test_core_age_carries_over_but_new_wiring_starts_young():
+    a, b, world = _two_bodies()
+    run_episode(world, b, learn=True)
+    young = b.ganglia.actor.ticks
+    assert young > 0 and a.ganglia.actor.ticks == 0
+    assert a.actor.core.ticks == young
+
+
+def test_separate_architectures_share_nothing():
+    world = make_world("spirals", 0, "train")
+    a = BIB().plug(world.nerves, world.motor, 0)
+    b = BIB().plug(world.nerves, world.motor, 0)
+    assert a.actor.weights[1] is not b.actor.weights[1]

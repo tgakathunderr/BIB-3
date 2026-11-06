@@ -102,6 +102,7 @@ class Plasticity:
         surprise = max(abs(dopamine) + abs(correction), 1.0)
         step = self.rate / max(self.rate * self.caution * surprise * spread, 1.0)
         self.ticks += 1
+        self.cortex.core.ticks += 1
         steps = self._layer_steps(step)
         self.cortex.weights = [w + s * (dopamine * t + correction * g) for w, t, g, s
                                in zip(self.cortex.weights, self.w_traces, tags.weights, steps)]
@@ -109,9 +110,11 @@ class Plasticity:
                               in zip(self.cortex.biases, self.b_traces, tags.biases, steps)]
 
     def _layer_steps(self, step: float) -> List[float]:
-        """Every layer but the last settles with age."""
-        settled = step / (1.0 + self.ticks / self.settling)
-        return [settled] * (len(self.cortex.weights) - 1) + [step]
+        """Every layer but the last settles with age. New input wiring is
+        young, however old the core it joins."""
+        wiring = step / (1.0 + self.ticks / self.settling)
+        core = step / (1.0 + self.cortex.core.ticks / self.settling)
+        return [wiring] + [core] * (len(self.cortex.weights) - 2) + [step]
 
 
 def policy(preferences: np.ndarray) -> np.ndarray:

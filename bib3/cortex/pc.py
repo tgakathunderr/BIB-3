@@ -18,7 +18,7 @@ from backprop, and a real neuron has no such transposed copy of its weights.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import List, Sequence, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -40,6 +40,16 @@ class Tags:
     biases: List[np.ndarray]
 
 
+@dataclass
+class Core:
+    """The layers between senses and muscles. They belong to the brain, not to
+    a body, so every body it is plugged into uses and changes the same ones."""
+
+    weights: List[np.ndarray]
+    biases: List[np.ndarray]
+    ticks: int = 0  # the core's age, across all bodies
+
+
 class PredictiveCortex:
     NORM_EPS = 1e-5
     LEAK = 0.01
@@ -48,17 +58,39 @@ class PredictiveCortex:
 
     def __init__(self, inputs: int, hidden: Sequence[int], outputs: int,
                  rng: np.random.Generator, sparsity: float = 0.9,
-                 empty_input: bool = False) -> None:
+                 empty_input: bool = False, core: Optional[Core] = None) -> None:
         """``empty_input`` starts with no synapses from the senses, so that
         wiring grows from experience. Layer normalisation magnifies tiny
         weights, which makes that layer very plastic at first and steadier as
-        it grows."""
+        it grows. ``core`` joins this cortex to layers another body already
+        uses."""
         sizes = [inputs, *hidden, outputs]
-        self.weights = [self._sparse(n_out, n_in, sparsity, rng)
-                        for n_in, n_out in zip(sizes, sizes[1:])]
+        weights = [self._sparse(n_out, n_in, sparsity, rng)
+                   for n_in, n_out in zip(sizes, sizes[1:])]
         if empty_input:
-            self.weights[0] = np.zeros_like(self.weights[0])
-        self.biases = [np.zeros(n) for n in sizes[1:]]
+            weights[0] = np.zeros_like(weights[0])
+        biases = [np.zeros(n) for n in sizes[1:]]
+        self.core = core or Core(weights[1:-1], biases[1:-1])
+        self._ends = [weights[0], weights[-1]]
+        self._end_biases = [biases[0], biases[-1]]
+
+    @property
+    def weights(self) -> List[np.ndarray]:
+        return [self._ends[0], *self.core.weights, self._ends[1]]
+
+    @weights.setter
+    def weights(self, layers: List[np.ndarray]) -> None:
+        self._ends = [layers[0], layers[-1]]
+        self.core.weights = layers[1:-1]
+
+    @property
+    def biases(self) -> List[np.ndarray]:
+        return [self._end_biases[0], *self.core.biases, self._end_biases[1]]
+
+    @biases.setter
+    def biases(self, layers: List[np.ndarray]) -> None:
+        self._end_biases = [layers[0], layers[-1]]
+        self.core.biases = layers[1:-1]
 
     @staticmethod
     def _sparse(n_out: int, n_in: int, sparsity: float, rng: np.random.Generator) -> np.ndarray:

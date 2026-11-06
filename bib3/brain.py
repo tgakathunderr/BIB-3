@@ -7,7 +7,7 @@ from typing import Optional, Tuple
 import numpy as np
 
 from bib3.basal_ganglia import BasalGanglia, GangliaConfig, policy
-from bib3.cortex.pc import Activity, PredictiveCortex
+from bib3.cortex.pc import Activity, Core, PredictiveCortex
 from bib3.curiosity import BlindNovelty, Novelty
 from bib3.drives import Drives
 from bib3.forecast import Forecast, ForecastConfig
@@ -26,15 +26,18 @@ class BrainConfig:
 class Brain:
     """One brain plugged into one body."""
 
-    def __init__(self, nerves, motor, seed: int, cfg: BrainConfig) -> None:
+    def __init__(self, nerves, motor, seed: int, cfg: BrainConfig,
+                 cores: Optional[Tuple[Core, Core]] = None) -> None:
         self.rng = np.random.default_rng(seed)
         self.norm = SensoryNorm(nerves.size)
         self.drives = Drives(nerves.intero)
         # A frozen cortex could never grow input wiring, so that lesion keeps random wiring.
         empty = not cfg.ganglia.frozen_cortex
+        acting, valuing = cores or (None, None)
         self.actor = PredictiveCortex(nerves.size, cfg.hidden, motor.size, self.rng,
-                                      empty_input=empty)
-        self.critic = PredictiveCortex(nerves.size, cfg.hidden, 1, self.rng, empty_input=empty)
+                                      empty_input=empty, core=acting)
+        self.critic = PredictiveCortex(nerves.size, cfg.hidden, 1, self.rng, empty_input=empty,
+                                       core=valuing)
         self.ganglia = BasalGanglia(self.actor, self.critic, cfg.ganglia)
         self.novelty = (BlindNovelty if cfg.blind_curiosity else Novelty)(nerves.size, seed)
         self.foresight = None
@@ -88,12 +91,16 @@ class Brain:
 
 
 class BIB:
-    """The architecture. Each ``plug`` grows a brain for that body."""
+    """One brain. Each ``plug`` grows nerves and muscles for that body and joins
+    them to the same core, so learning in one body carries to the others."""
 
     name = "bib3"
 
     def __init__(self, cfg: BrainConfig = BrainConfig()) -> None:
         self.cfg = cfg
+        self.cores: Optional[Tuple[Core, Core]] = None
 
     def plug(self, nerves, motor, seed: int) -> Brain:
-        return Brain(nerves, motor, seed, self.cfg)
+        body = Brain(nerves, motor, seed, self.cfg, self.cores)
+        self.cores = (body.actor.core, body.critic.core)
+        return body

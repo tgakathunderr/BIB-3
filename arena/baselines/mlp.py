@@ -4,13 +4,14 @@ that also learns from each moment once."""
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Optional
 
 import numpy as np
 import torch
 import torch.nn.functional as F
 
 from arena.baselines.common import BaseSocket, RunningNorm
-from arena.baselines.dqn import mlp
+from arena.baselines.dqn import CORE, mlp
 from arena.protocol import Action, MotorSpec, NerveSpec
 
 
@@ -24,12 +25,15 @@ class MLPConfig:
 
 
 class MLPSocket(BaseSocket):
-    def __init__(self, nerves: NerveSpec, motor: MotorSpec, seed: int, cfg: MLPConfig) -> None:
+    def __init__(self, nerves: NerveSpec, motor: MotorSpec, seed: int, cfg: MLPConfig,
+                 core: Optional[torch.nn.Module] = None) -> None:
         super().__init__(nerves, motor, seed)
         torch.manual_seed(seed)
         self.cfg = cfg
         self.norm = RunningNorm(nerves.size)
         self.q = mlp(nerves.size, motor.size, cfg.hidden)
+        if core is not None:
+            self.q[CORE] = core
         self.opt = torch.optim.SGD(self.q.parameters(), lr=cfg.lr, momentum=cfg.momentum)
 
     def _policy(self, obs: np.ndarray, learn: bool) -> Action:
@@ -54,8 +58,14 @@ class MLPSocket(BaseSocket):
 class MLPAgent:
     name = "mlp"
 
-    def __init__(self, cfg: MLPConfig = MLPConfig()) -> None:
+    def __init__(self, cfg: MLPConfig = MLPConfig(), shared: bool = False) -> None:
+        """``shared`` keeps one middle layer across worlds, like the brain's core."""
         self.cfg = cfg
+        self.shared = shared
+        self.core: Optional[torch.nn.Module] = None
 
     def plug(self, nerves: NerveSpec, motor: MotorSpec, seed: int) -> MLPSocket:
-        return MLPSocket(nerves, motor, seed, self.cfg)
+        sock = MLPSocket(nerves, motor, seed, self.cfg, self.core)
+        if self.shared:
+            self.core = sock.q[CORE]
+        return sock

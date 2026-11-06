@@ -4,6 +4,7 @@ learns from every transition, including zero-reward ones."""
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Optional, Tuple
 
 import numpy as np
 import torch
@@ -34,13 +35,19 @@ def mlp(inp: int, out: int, hidden: int, act: type = nn.ReLU) -> nn.Sequential:
                          nn.Linear(hidden, out))
 
 
+CORE = 2  # the hidden-to-hidden layer of ``mlp``
+
+
 class DQNSocket(BaseSocket):
-    def __init__(self, nerves: NerveSpec, motor: MotorSpec, seed: int, cfg: DQNConfig) -> None:
+    def __init__(self, nerves: NerveSpec, motor: MotorSpec, seed: int, cfg: DQNConfig,
+                 core: Optional[Tuple[nn.Module, nn.Module]] = None) -> None:
         super().__init__(nerves, motor, seed)
         torch.manual_seed(seed)
         self.cfg = cfg
         self.q = mlp(nerves.size, motor.size, cfg.hidden)
         self.target = mlp(nerves.size, motor.size, cfg.hidden)
+        if core is not None:
+            self.q[CORE], self.target[CORE] = core
         self.target.load_state_dict(self.q.state_dict())
         self.opt = torch.optim.Adam(self.q.parameters(), lr=cfg.lr)
         n = nerves.size
@@ -95,8 +102,14 @@ class DQNSocket(BaseSocket):
 class DQNAgent:
     name = "dqn"
 
-    def __init__(self, cfg: DQNConfig = DQNConfig()) -> None:
+    def __init__(self, cfg: DQNConfig = DQNConfig(), shared: bool = False) -> None:
+        """``shared`` keeps one middle layer across worlds, like the brain's core."""
         self.cfg = cfg
+        self.shared = shared
+        self.core: Optional[Tuple[nn.Module, nn.Module]] = None
 
     def plug(self, nerves: NerveSpec, motor: MotorSpec, seed: int) -> DQNSocket:
-        return DQNSocket(nerves, motor, seed, self.cfg)
+        sock = DQNSocket(nerves, motor, seed, self.cfg, self.core)
+        if self.shared:
+            self.core = (sock.q[CORE], sock.target[CORE])
+        return sock

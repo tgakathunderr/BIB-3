@@ -19,6 +19,9 @@ MLP_MARGIN = 0.05
 ACROBOT_FLOOR = -120.0  # one seed stuck at -500 is enough to miss this
 TEXT_MARGIN = 1.10  # the plan's language gate: within 10% of the transformer
 MEMORY_LESION_BITS = 0.1
+FORGETTING_RATIO = 0.5  # the plan: at least 50% less forgetting than each rival
+PLASTICITY_FLOOR = 0.9  # last world in the sequence vs a fresh brain, over random
+SLEEP_LESION_RATIO = 0.8  # without sleep, forgetting must be at least 25% higher
 GATED_WORLDS = ("spirals", "pong", "survival", "bandit", "cartpole")
 BRAIN_PACKAGE = Path(__file__).resolve().parents[1] / "bib3"
 
@@ -96,6 +99,42 @@ def _text_gates(cells: Cells, seeds: int) -> List[Gate]:
              whole <= TEXT_MARGIN * transformer, f"{whole:.3f} vs {transformer:.3f}"),
             (f"memory lesion costs at least {MEMORY_LESION_BITS} bits on text",
              amnesic >= whole + MEMORY_LESION_BITS, f"{amnesic:.3f} vs {whole:.3f}")]
+
+
+def phase2_gates(cells: Cells, seeds: int, forgetting: Dict[str, float],
+                 last_world: Dict[str, float], parts: Tuple[str, ...]) -> List[Gate]:
+    """Run after every Phase 1 gate, which must still hold. ``forgetting`` is the
+    mean share lost in the sequence, nan if an agent learned nothing. ``last_world``
+    is the sequence's final-stage survival score. A part's lesion gates apply only
+    if it was built: a part is built only after a failing test showed the need."""
+    gates: List[Gate] = []
+    for world in ("pong", "bandit"):
+        ours, dqn = cells[(world, BRAIN)]["auc"].mean, cells[(world, "dqn")]["auc"].mean
+        gates.append((f"brain learns {world} earlier than DQN (AUC)", ours > dqn,
+                      f"{ours:.3f} vs {dqn:.3f}"))
+    ours = forgetting.get(BRAIN, float("nan"))
+    for rival in ("dqn", "mlp"):
+        theirs = forgetting.get(rival, float("nan"))
+        gates.append((f"brain forgets at least 50% less than {rival}",
+                      ours <= FORGETTING_RATIO * theirs, f"{ours:.3f} vs {theirs:.3f}"))
+    fresh, floor = _mean(cells, seeds, "survival", BRAIN), _mean(cells, seeds, "survival", "random")
+    late = last_world.get(BRAIN, float("nan"))
+    gates.append(("last world learned as well as by a fresh brain",
+                  late - floor >= PLASTICITY_FLOOR * (fresh - floor), f"{late:.1f} vs {fresh:.1f}"))
+    if "hippocampus" in parts:
+        lesion = "bib3_no_hippocampus"
+        for world in ("pong", "bandit"):
+            ours, hurt = cells[(world, BRAIN)]["auc"].mean, cells[(world, lesion)]["auc"].mean
+            gates.append((f"hippocampus lesion slows early learning on {world}", ours > hurt,
+                          f"{ours:.3f} vs {hurt:.3f}"))
+        ours, hurt = _mean(cells, seeds, "spirals", BRAIN), _mean(cells, seeds, "spirals", lesion)
+        gates.append(("hippocampus lesion hurts spirals", ours > hurt, f"{ours:.3f} vs {hurt:.3f}"))
+    if "sleep" in parts:
+        ours = forgetting.get(BRAIN, float("nan"))
+        hurt = forgetting.get("bib3_no_sleep", float("nan"))
+        gates.append(("sleep lesion raises forgetting", ours <= SLEEP_LESION_RATIO * hurt,
+                      f"{ours:.3f} vs {hurt:.3f}"))
+    return gates
 
 
 def phase1_gates(cells: Cells, errors: int, seeds: int, curves: Curves) -> List[Gate]:
