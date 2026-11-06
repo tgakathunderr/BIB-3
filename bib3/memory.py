@@ -28,9 +28,12 @@ class WorkingMemory:
         self.entry = rng.normal(size=(cfg.width, size)) / np.sqrt(size)
         self.loop = cfg.echo * rng.normal(size=(cfg.width, cfg.width)) / np.sqrt(max(cfg.width, 1))
         self.hold = np.linspace(0.0, cfg.longest, cfg.width)
+        self.gain = np.sqrt((1.0 + self.hold) / (1.0 - self.hold))  # slow neurons change little
         self.state = np.zeros(cfg.width)
+        self.reading = np.zeros(cfg.width)
 
     def sense(self, x: np.ndarray) -> np.ndarray:
         drive = np.tanh(self.entry @ x + self.loop @ self.state)
         self.state = self.hold * self.state + (1.0 - self.hold) * drive
-        return self.state
+        self.reading = self.gain * self.state  # every neuron speaks at a similar level
+        return self.reading

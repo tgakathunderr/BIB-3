@@ -275,6 +275,7 @@ def test_working_memory_outlasts_the_moment_and_the_episode():
     for _ in range(10):
         different = other.sense(np.zeros(3))
     assert np.abs(after - different).max() > 0.01
+    assert np.abs(after[-32:]).mean() > 0.1 * np.abs(first[:32]).mean()
     assert first.shape == (256,)
 
 

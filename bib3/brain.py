@@ -39,11 +39,10 @@ class Brain:
         acting, valuing = cores or (None, None)
         self.categorical = nerves.kind == "categorical"
         self.working = WorkingMemory(nerves.size, seed, cfg.held)
-        mind = nerves.size + cfg.held.width
-        self.actor = PredictiveCortex(mind, cfg.hidden, motor.size, self.rng,
-                                      empty_input=empty, core=acting)
-        self.critic = PredictiveCortex(mind, cfg.hidden, 1, self.rng, empty_input=empty,
-                                       core=valuing)
+        self.actor = PredictiveCortex(nerves.size, cfg.hidden, motor.size, self.rng,
+                                      empty_input=empty, core=acting, aside=cfg.held.width)
+        self.critic = PredictiveCortex(nerves.size, cfg.hidden, 1, self.rng, empty_input=empty,
+                                       core=valuing, aside=cfg.held.width)
         self.motor = motor_for(motor.kind)
         self.ganglia = BasalGanglia(self.actor, self.critic, cfg.ganglia, self.motor)
         self.novelty = (BlindNovelty if cfg.blind_curiosity else Novelty)(nerves.size, seed)
@@ -58,18 +57,20 @@ class Brain:
             self.norm.observe(x)
         return self.norm(x)
 
+    def _value(self, x: np.ndarray) -> float:
+        return float(self.critic.sweep(x, self.working.reading).output[0])
+
     def act(self, obs: np.ndarray, reward: float, learn: bool) -> Move:
         felt = reward + self.drives.feel(obs)
         x = self._scaled(obs, learn)
         sensed = np.asarray(obs, dtype=np.float64) if self.categorical else x
         held = self.working.sense(sensed)
-        self.foresight.sense(sensed, learn, held)
+        self.foresight.sense(sensed, learn, self.working.state)
         novel = self.novelty(x) if learn else 0.0
-        mind = np.concatenate([x, held])
         if learn and self.before is not None:
-            value = float(self.critic.sweep(mind).output[0])
-            self.ganglia.reinforce(self.before, self.action, felt, value, False, False, novel)
-        acted, valued = self.actor.sweep(mind), self.critic.sweep(mind)
+            self.ganglia.reinforce(self.before, self.action, felt, self._value(x), False, False,
+                                   novel)
+        acted, valued = self.actor.sweep(x, held), self.critic.sweep(x, held)
         self.action = self.motor.choose(acted.output, learn, self.rng)
         self.before = (acted, valued)
         return self.action
@@ -80,8 +81,7 @@ class Brain:
             value, novel = 0.0, 0.0
             if obs is not None and not terminal:
                 x = self._scaled(obs, learn)
-                mind = np.concatenate([x, self.working.state])
-                value, novel = float(self.critic.sweep(mind).output[0]), self.novelty(x)
+                value, novel = self._value(x), self.novelty(x)
             self.ganglia.reinforce(self.before, self.action, felt, value, terminal, True, novel)
         self.before = None
         self.drives.rest()

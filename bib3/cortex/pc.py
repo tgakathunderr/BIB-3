@@ -28,6 +28,7 @@ class Activity:
     rates: List[np.ndarray]  # stream after each layer, input first
     drives: List[np.ndarray]  # bottom-up input to each hidden layer
     output: np.ndarray
+    reading: np.ndarray  # everything the output layer listens to
 
 
 @dataclass
@@ -56,12 +57,15 @@ class PredictiveCortex:
 
     def __init__(self, inputs: int, hidden: Sequence[int], outputs: int,
                  rng: np.random.Generator, sparsity: float = 0.9,
-                 empty_input: bool = False, core: Optional[Core] = None) -> None:
+                 empty_input: bool = False, core: Optional[Core] = None,
+                 aside: int = 0) -> None:
         """``empty_input`` starts with no synapses from the senses, so that
         wiring grows from experience. Layer normalisation magnifies tiny
         weights, which makes that layer very plastic at first and steadier as
         it grows. ``core`` joins this cortex to layers another body already
-        uses."""
+        uses. ``aside`` is a separate input that reaches only the output layer,
+        with no synapses at birth, so that it cannot disturb the stream below
+        and gains a voice only where it proves useful."""
         if len(set(hidden)) != 1:
             raise ValueError("every hidden layer of the stream must have the same width")
         sizes = [inputs, *hidden, outputs]
@@ -71,6 +75,7 @@ class PredictiveCortex:
             weights[0] = np.zeros_like(weights[0])
         biases = [np.zeros(n) for n in sizes[1:]]
         feedback = [self._wires(n_in, n_out, rng) for n_in, n_out in zip(sizes[1:], sizes[2:])]
+        weights[-1] = np.hstack([weights[-1], np.zeros((outputs, aside))])
         self.core = core or Core(weights[1:-1], biases[1:-1], feedback[:-1])
         self._ends = [weights[0], weights[-1]]
         self._end_biases = [biases[0], biases[-1]]
@@ -134,7 +139,7 @@ class PredictiveCortex:
         through = signal * np.where(normed > 0, 1.0, self.LEAK)
         return (through - through.mean() - normed * (through * normed).mean()) / scale
 
-    def sweep(self, x: np.ndarray) -> Activity:
+    def sweep(self, x: np.ndarray, aside: np.ndarray = np.zeros(0)) -> Activity:
         weights, biases = self.weights, self.biases
         rates = [np.asarray(x, dtype=np.float64)]
         drives = [weights[0] @ rates[0] + biases[0]]
@@ -142,7 +147,8 @@ class PredictiveCortex:
         for w, b in zip(weights[1:-1], biases[1:-1]):
             drives.append(w @ rates[-1] + b)
             rates.append(rates[-1] + self.gain * self._rate(drives[-1]))
-        return Activity(rates, drives, weights[-1] @ rates[-1] + biases[-1])
+        reading = np.concatenate([rates[-1], aside])
+        return Activity(rates, drives, weights[-1] @ reading + biases[-1], reading)
 
     def tags(self, activity: Activity, signal: np.ndarray) -> Tags:
         """Credit for a pattern of output nudges: each synapse is tagged with
@@ -156,7 +162,8 @@ class PredictiveCortex:
             errors.insert(0, self._rate_feedback(activity.drives[i], gain * stream))
             if i:
                 stream = stream + wires[i - 1] @ errors[0]
-        return Tags([np.outer(e, r) for e, r in zip(errors, activity.rates)], errors)
+        rates = [*activity.rates[:-1], activity.reading]
+        return Tags([np.outer(e, r) for e, r in zip(errors, rates)], errors)
 
     def adjust(self, weights: List[np.ndarray], biases: List[np.ndarray],
                forget: List[float]) -> None:
@@ -173,7 +180,9 @@ class PredictiveCortex:
         mix = max(self.MIRROR, 1.0 / self.bursts)
         grown = []
         for wire, w, change in zip(self.feedback, self.weights[1:], changes):
-            below = self.noise.normal(size=w.shape[1])
-            grown.append((1.0 - mix) * wire + mix * np.outer(below, w @ below) + change.T)
+            stream = wire.shape[0]  # an aside input sends no errors back
+            below = self.noise.normal(size=stream)
+            grown.append((1.0 - mix) * wire + mix * np.outer(below, w[:, :stream] @ below)
+                         + change[:, :stream].T)
         self.core.feedback = grown[:-1]
         self._top_feedback = grown[-1]
