@@ -17,7 +17,7 @@ from typing import Optional, Tuple
 
 import numpy as np
 
-from bib3.basal_ganglia import policy
+from bib3.basal_ganglia import FORGETTING, policy
 from bib3.cortex.pc import Activity, PredictiveCortex
 
 SEED_OFFSET = 1303  # own stream, so the forecast never disturbs the brain's choices
@@ -47,8 +47,8 @@ class Forecast:
         tags = self.cortex.tags(self.guess, x - policy(self.guess.output))
         self.ticks += 1
         step = self.step_size()
-        self.cortex.weights = [w + step * t for w, t in zip(self.cortex.weights, tags.weights)]
-        self.cortex.biases = [b + step * t for b, t in zip(self.cortex.biases, tags.biases)]
+        self.cortex.adjust([step * t for t in tags.weights], [step * t for t in tags.biases],
+                           [FORGETTING * step] * len(tags.weights))
 
     def sense(self, x: np.ndarray, learn: bool) -> None:
         """Learn from how the last guess turned out, then guess again."""

@@ -1,0 +1,89 @@
+"""Depth probe 2: skip connections and dense starting wiring. Seeds 910-911 only."""
+import json, math, os, sys, time
+for v in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(v, "1")
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from types import SimpleNamespace
+import numpy as np
+import depth as d
+from bib3.cortex.pc import PredictiveCortex
+
+OUT = os.path.dirname(os.path.abspath(__file__))
+
+
+class SkipNet(d.Net):
+    """A stream that each block adds to; the feedback stream carries an identity wire."""
+
+    def __init__(self, n_in, width, depth, n_out, rule, seed, lr):
+        super().__init__(n_in, width, depth, n_out, rule, seed, lr)
+        self.cortex = PredictiveCortex(n_in, (width,) * depth, n_out, np.random.default_rng(seed), sparsity=0.0)
+        self.gain = 1.0 / math.sqrt(depth)
+
+    def sweep(self, x):
+        c = self.cortex
+        w, b = c.weights, c.biases
+        drives, rates = [w[0] @ x + b[0]], [x]
+        h = c._rate(drives[0])
+        rates.append(h)
+        for i in range(1, self.depth):
+            drives.append(w[i] @ h + b[i])
+            h = h + self.gain * c._rate(drives[i])
+            rates.append(h)
+        return SimpleNamespace(rates=rates, drives=drives, output=w[-1] @ h + b[-1])
+
+    def _stream_feedback(self, a, top):
+        c, w = self.cortex, self.cortex.weights
+        errors = [None] * self.depth
+        last = self.depth
+        if self.rule == "bp":
+            g = w[last].T @ top
+        elif self.rule in ("fa", "kp"):
+            g = self.back[last] @ top
+        else:
+            g = None
+        above = top
+        for i in range(self.depth - 1, -1, -1):
+            r = a.rates[i + 1]
+            gain = 1.0 if i == 0 else self.gain
+            if self.rule == "dfa":
+                signal = self.direct[i] @ top
+            elif self.rule == "local":
+                signal = self._local(i, r)
+            else:
+                signal = g
+            errors[i] = c._rate_feedback(a.drives[i], gain * signal)
+            if self.rule == "kp":
+                self.back[i + 1] = (1 - self.lr * d.DECAY) * self.back[i + 1] + self.lr * np.outer(r, above)
+            if g is not None and i > 0:
+                g = g + (w[i].T if self.rule == "bp" else self.back[i]) @ errors[i]
+            above = errors[i]
+        return errors
+
+    def learn(self, x, label):
+        c = self.cortex
+        a = self.sweep(x)
+        self.y = np.eye(self.n_out)[label]
+        top = self.y - d.softmax(a.output)
+        errors = self._stream_feedback(a, top) + [top]
+        keep = 1 - self.lr * d.DECAY if self.rule == "kp" else 1.0
+        c.weights = [keep * w + self.lr * np.outer(e, r) for w, e, r in zip(c.weights, errors, a.rates)]
+        c.biases = [b + self.lr * e for b, e in zip(c.biases, errors)]
+
+    def probs(self, x):
+        return d.softmax(self.sweep(x).output)
+
+
+def one(task, rule, depth, lr, seed):
+    t0 = time.time()
+    d.Net, plain = SkipNet, d.Net
+    score = (d.run_spirals if task == "spirals" else d.run_text)(rule, depth, lr, seed)
+    return {"task": task, "rule": rule, "depth": depth, "lr": lr, "seed": seed,
+            "score": round(score, 4), "seconds": int(time.time() - t0)}
+
+
+if __name__ == "__main__":
+    plan = [(t, r, n, lr, s) for t in ("spirals", "text") for r in ("bp", "kp", "dfa", "local")
+            for n in (2, 4, 8, 16) for lr in (0.01, 0.003) for s in (910, 911)]
+    with ProcessPoolExecutor(max_workers=14) as pool, open(os.path.join(OUT, sys.argv[1]), "a") as log:
+        for f in as_completed([pool.submit(one, *p) for p in plan]):
+            print(json.dumps(f.result()), file=log, flush=True)

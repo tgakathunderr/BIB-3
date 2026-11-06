@@ -66,6 +66,9 @@ class RewardScale:
         return reward / std if std > 1e-8 else reward
 
 
+FORGETTING = 0.01  # how fast synapses fade, relative to each step
+
+
 class Plasticity:
     """Eligibility traces and bounded dopamine-gated updates for one pathway."""
 
@@ -104,10 +107,17 @@ class Plasticity:
         self.ticks += 1
         self.cortex.core.ticks += 1
         steps = self._layer_steps(step)
-        self.cortex.weights = [w + s * (dopamine * t + correction * g) for w, t, g, s
-                               in zip(self.cortex.weights, self.w_traces, tags.weights, steps)]
-        self.cortex.biases = [b + s * (dopamine * t + correction * g) for b, t, g, s
-                              in zip(self.cortex.biases, self.b_traces, tags.biases, steps)]
+        self.cortex.adjust(
+            [s * (dopamine * t + correction * g)
+             for t, g, s in zip(self.w_traces, tags.weights, steps)],
+            [s * (dopamine * t + correction * g)
+             for t, g, s in zip(self.b_traces, tags.biases, steps)],
+            self._forgetting(steps, min(abs(dopamine) + abs(correction), 1.0)))
+
+    def _forgetting(self, steps: List[float], activity: float) -> List[float]:
+        """Synapses fade only when plasticity is active, and never if frozen."""
+        fades = [FORGETTING * s * activity for s in steps]
+        return [0.0] * (len(fades) - 1) + fades[-1:] if self.frozen else fades
 
     def _layer_steps(self, step: float) -> List[float]:
         """Every layer but the last settles with age. New input wiring is

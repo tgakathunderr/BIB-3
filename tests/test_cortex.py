@@ -1,53 +1,64 @@
-"""The cortex must get backprop-quality credit from purely local relaxation.
-Torch appears here only as the reference; the brain itself never uses it."""
+"""The cortex must learn deeply from local signals alone."""
 import numpy as np
 import pytest
-import torch
 
 from bib3.cortex.pc import PredictiveCortex
 
 
-def _reference(cortex: PredictiveCortex, x: np.ndarray, unit: int):
-    """dQ[unit]/dW from autograd on the same weights and activation."""
-    weights = [torch.tensor(w, requires_grad=True) for w in cortex.weights]
-    biases = [torch.tensor(b, requires_grad=True) for b in cortex.biases]
-    h = torch.tensor(x)
-    for i, (w, b) in enumerate(zip(weights, biases)):
-        h = w @ h + b
-        if i < len(weights) - 1:
-            h = (h - h.mean()) / torch.sqrt(h.var(unbiased=False) + cortex.NORM_EPS)
-            h = torch.nn.functional.leaky_relu(h, cortex.LEAK)
-    h[unit].backward()
-    return [w.grad.numpy() for w in weights], [b.grad.numpy() for b in biases], h.detach().numpy()
+def _softmax(z: np.ndarray) -> np.ndarray:
+    e = np.exp(z - z.max())
+    return e / e.sum()
 
 
-@pytest.mark.parametrize("hidden", [(16,), (16, 12), (16, 12, 8)])
-def test_local_relaxation_matches_backprop_reference(hidden):
+def _train(cortex: PredictiveCortex, xs: np.ndarray, ys: np.ndarray, steps: int, rate: float) -> None:
     rng = np.random.default_rng(0)
-    cortex = PredictiveCortex(5, hidden, 3, rng, sparsity=0.0)
-    x = rng.normal(size=5)
-    tags = cortex.tags(cortex.sweep(x), np.eye(3)[1])
-    want_w, want_b, _ = _reference(cortex, x, 1)
-    for got, want in zip(tags.weights + tags.biases, want_w + want_b):
-        assert np.allclose(got, want, rtol=2e-3, atol=2e-4)
+    for i in rng.integers(0, len(xs), steps):
+        activity = cortex.sweep(xs[i])
+        tags = cortex.tags(activity, np.eye(2)[ys[i]] - _softmax(activity.output))
+        cortex.adjust([rate * t for t in tags.weights], [rate * t for t in tags.biases],
+                      [0.01 * rate] * len(tags.weights))
 
 
-def test_relaxation_reaches_equilibrium():
-    rng = np.random.default_rng(4)
-    cortex = PredictiveCortex(5, (16, 12, 8), 3, rng, sparsity=0.0)
-    activity = cortex.sweep(rng.normal(size=5))
-    settled = cortex.tags(activity, np.eye(3)[2])
-    cortex.SWEEPS = 6
-    longer = cortex.tags(activity, np.eye(3)[2])
-    for a, b in zip(settled.weights, longer.weights):
-        assert np.allclose(a, b, rtol=1e-3, atol=1e-4)
-
-
-def test_sweep_matches_reference_output():
+def _rings(n: int) -> tuple:
     rng = np.random.default_rng(1)
-    cortex = PredictiveCortex(4, (8, 8), 2, rng, sparsity=0.0)
-    x = rng.normal(size=4)
-    assert np.allclose(cortex.sweep(x).output, _reference(cortex, x, 0)[2])
+    ys = rng.integers(0, 2, n)
+    angle = rng.uniform(0, 2 * np.pi, n)
+    radius = 1.0 + ys + rng.normal(0, 0.1, n)
+    return np.stack([radius * np.cos(angle), radius * np.sin(angle)], 1), ys
+
+
+@pytest.mark.parametrize("layers", [1, 4, 8])
+def test_cortex_learns_a_nonlinear_task_at_any_depth(layers):
+    xs, ys = _rings(400)
+    cortex = PredictiveCortex(2, (32,) * layers, 2, np.random.default_rng(0), sparsity=0.0)
+    _train(cortex, xs, ys, 6000, 0.01)
+    right = [cortex.sweep(x).output.argmax() == y for x, y in zip(xs, ys)]
+    assert np.mean(right) > 0.9
+
+
+def test_feedback_comes_to_resemble_the_forward_weights_it_never_reads():
+    xs, ys = _rings(400)
+    cortex = PredictiveCortex(2, (32, 32), 2, np.random.default_rng(0), sparsity=0.0)
+
+    def alignment() -> float:
+        forward, back = cortex.weights[-1].T.ravel(), cortex.feedback[-1].ravel()
+        return float(forward @ back / (np.linalg.norm(forward) * np.linalg.norm(back)))
+
+    before = alignment()
+    _train(cortex, xs, ys, 3000, 0.01)
+    assert alignment() > max(before, 0.5)
+
+
+def test_stream_keeps_its_size_as_depth_grows():
+    x = np.random.default_rng(3).normal(size=4)
+    size = [np.linalg.norm(PredictiveCortex(4, (32,) * n, 2, np.random.default_rng(1)).sweep(x).rates[-1])
+            for n in (2, 16)]
+    assert size[1] < 2 * size[0]
+
+
+def test_hidden_layers_must_share_a_width():
+    with pytest.raises(ValueError):
+        PredictiveCortex(4, (8, 6), 2, np.random.default_rng(0))
 
 
 def test_sparse_start_leaves_most_synapses_silent():
