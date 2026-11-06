@@ -1,14 +1,40 @@
 # Phase 1 notes
 
-Read with `phase1.md`. **Phase 1 has not passed: 16 of 17 gates pass, 1 fails.**
+Read with `phase1.md`. **Phase 1 has not passed.** On gated seeds 0-9, 22 of 23 gates pass and 1 fails. On untouched seeds 700-704, a second gate also fails.
 
-## Failed gate
+## Failed gates
 
-- **Brain beats kNN on held-out spirals:** 0.916 vs 0.987. Carried into Phase 2, where the hippocampus is the planned answer.
+- **Brain beats kNN on held-out spirals:** 0.916 vs 0.987 on seeds 0-9, and 0.874 vs 0.988 on seeds 700-704. Carried into Phase 2, where the hippocampus is the planned answer.
+- **Brain within 0.05 of the MLP on spirals:** passes on seeds 0-9 (0.916 vs 0.955) but fails on seeds 700-704 (0.874 vs 0.957). The brain was below the MLP on all 5 new seeds, and one seed scored 0.744, under the lookup's 0.856 on that seed. The seeds 0-9 pass should not be relied on.
 
-## Open problem outside the gates
+## Untouched seeds 700-704 (final brain)
 
-**Acrobot is unreliable, and no gate catches it.** Acrobot is not a Phase 1 gated world. The brain often fails to find the goal at all and stays at -500.
+These seeds were not used for any choice. The brain and the rivals ran on the same seeds, because a seed changes which held-out material is tested. Data is in `phase1_seeds_700.jsonl` and `phase1_rivals_700.jsonl`. The GRU was not run.
+
+| World | Brain, seeds 0-9 | Brain, 700-704 | Rivals, 700-704 |
+|---|---|---|---|
+| CartPole | 500 | 500 | PPO 500, DQN 349.8 |
+| Acrobot | -82.6 | -83.7 | DQN -83.4, PPO -203.0 |
+| Pong | 10.88 | 11.11 | DQN 11.48, kNN 0.27 |
+| Bandit | 0.781 | 0.803 | MLP 0.806, kNN 0.499 |
+| Survival | 111.8 | 100.8 | DQN+drive 188.0, lookup+drive 50.0 |
+| Spirals | 0.916 | 0.874 | kNN 0.988, MLP 0.957, lookup 0.854 |
+| Text (bits, lower is better) | 2.759 | 2.802 | transformer 2.607, lookup 2.851 |
+
+Same-seed readings:
+
+- **Text:** the brain beat the lookup on all 5 seeds and stayed within 10% of the transformer on all 5 (5-9% behind).
+- **Acrobot:** every seed found the goal. The brain's lead over DQN on seeds 0-9 did not repeat: the two are level here.
+- **Pong:** DQN was ahead on 4 of 5 seeds.
+- **Bandit:** level with the plain MLP.
+
+## Text
+
+The brain first scored 3.62 bits on development seed 900, worse than the lookup. All six settings tried landed between 3.62 and 4.15. The forecast shared dopamine's bounded step, which keeps each update about the same size however small the error, so prediction never settled. With the same network and seed, a plain step that fades with age moved 3.64 to about 2.82. Memory 4 and 512 hidden units then reached 2.74. Trial data is in `phase1_text_trials_*.jsonl`.
+
+## Acrobot before curiosity
+
+Acrobot was unreliable before curiosity was added, and no gate caught it at the time. The brain often failed to find the goal at all and stayed at -500.
 
 | Seeds | Scores |
 |---|---|
@@ -17,7 +43,7 @@ Read with `phase1.md`. **Phase 1 has not passed: 16 of 17 gates pass, 1 fails.**
 
 This is an exploration failure, not a collapse: replay of seed 300 showed no reward signal until about 85k steps. Without the critical period the brain also failed on most of seeds 600-604 (2 of 5 learned, the same as with it), so the -85 in run 3 was partly lucky seeds. The critical period probably adds some harm: seeds 0-9 went from 10 of 10 learned to 8 of 10.
 
-## Exploration trials (not adopted)
+## Exploration trials
 
 Stuck Acrobot seeds are not over-decided: policy entropy stays near its maximum, and they reach the goal about as rarely as a random player (3-6 times per 100k steps). The brain has no drive towards the unfamiliar when the world is silent.
 
@@ -33,7 +59,7 @@ A curiosity prototype was tested from outside `bib3/`: novelty from random-netwo
 
 The limit for survival was -15%. All four survival seeds fell with fading 0.03, so the loss looks real. Noise alone helps Acrobot, so part of the gain is not specific to novelty.
 
-## Untouched seeds
+## Untouched seeds before curiosity
 
 Seeds 500-504 played no part in any design decision. Whole brain only, from `run_one("bib3", world, seed, False)`; raw rows are in `phase1_fresh_seeds_final.jsonl`.
 
@@ -72,11 +98,17 @@ The time clock also learned only 2 of 8 Acrobot seeds in the last trial against 
 - **Lifelong learning:** the critical period works against the goal of learning for a whole life. A cortex 1M ticks old has about 2% of its plasticity. Only the final synapses stay fully plastic. Phase 2's sequence of worlds will test this directly.
 - **Cost to spirals:** 0.938 to 0.916, with the MLP margin gate passing by 0.011.
 - **Learning rule:** with one settling pass the cortex computes exactly backprop's gradients through transposed weights. It is not a different learning rule, and the guardrail scan checks names, not this property.
-- **Frozen-cortex lesion:** it breaks 3 of 5 worlds. Random wiring plus a trained readout still scores 451 on CartPole and 0.761 on the bandit, so those worlds do not need a learning cortex.
+- **Frozen-cortex lesion:** it breaks 3 of 5 worlds. Random wiring plus a trained readout still scores 468 on CartPole and 0.761 on the bandit, so those worlds do not need a learning cortex.
 - **Untrained-at-chance gate:** trivial, because an untrained brain has no input wiring.
 - **Plain MLP rival:** collapses on CartPole and Acrobot, has no reward scaling, and its learning rate was chosen on spirals only. Only its spirals row is gated.
 - **Bandit:** the plain MLP matches the brain, so the lead over DQN and PPO comes from learning online, not from this architecture.
 - **Steps to solve:** measured at checkpoints 62.5k steps apart.
 - **Tuning overlap:** gated seeds 0-9 overlap tuning seeds 0-4, and CartPole seed 5 was used when choosing the critical period, so the CartPole gate is not independent evidence for that seed. The untouched seeds are the cleaner check.
-- **Plan deviations:** no SoftHebb encoder yet, and the brain does not attempt the text world.
+- **Plan deviations:** no SoftHebb encoder yet.
+- **Text budget:** the brain reads the 300k symbols once. The rivals see them about 32 times through replayed windows, so this is not a matched comparison in either direction: the brain has less exposure, and the transformer and GRU still beat it.
+- **Text tuning:** forecast settings were chosen on development seed 900 using the same held-out 10% of the text that every seed is scored on. New seeds show the result is stable, not that it is free of that selection. Scores are likely a little optimistic.
+- **Text gate width:** on seeds 0-9 the lookup win is 2.759 +/- 0.032 vs 2.782 +/- 0.093, and the ranges overlap. The same-seed result on 700-704 is the stronger evidence.
+- **Forecast scope:** only categorical nerves have one, and its settings were tuned on text alone.
+- **Curiosity cost:** survival fell from 119.6 to 111.8 on seeds 0-9, and every development seed fell. The written limit of -15% was missed at -18% in development, and the user chose to accept that for the Acrobot gain.
+- **No rival beaten everywhere:** the brain is behind the best rival on spirals, survival, text and (narrowly) Pong, and level on CartPole, Acrobot and bandit.
 - **Mechanisms:** the explanations for the empty birth and the critical period fit the measurements but have not been tested directly.

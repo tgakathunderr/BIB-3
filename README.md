@@ -3,7 +3,7 @@
 BIB-3 is the next generation of BIB, UnikAI's universal brain architecture (see `../BIB_CHARTER.md`).
 This repository is built in phases, and every claim about the brain must come from an Arena report.
 
-**Status: Phase 0 gates pass (`reports/phase0.md`). Phase 1 has not passed: 16 of 17 gates pass (`reports/phase1.md`), and `reports/phase1_notes.md` lists the failure, the unreliable Acrobot results and the limits of these results.** The brain does not yet attempt language, and its cortex computes exactly backprop's gradients through local-looking steps.
+**Status: Phase 0 gates pass (`reports/phase0.md`). Phase 1 has not passed: 22 of 23 gates pass on seeds 0-9 (`reports/phase1.md`), and a second spirals gate fails on untouched seeds 700-704. `reports/phase1_notes.md` lists the failures and the limits of these results.** The brain now plugs into all seven worlds, including text, through one socket. It is behind the best rival on spirals, survival, text and narrowly Pong, and level on CartPole, Acrobot and bandit. Its cortex computes exactly backprop's gradients through local-looking steps.
 
 ## Layout
 
