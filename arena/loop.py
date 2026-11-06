@@ -50,9 +50,11 @@ def prediction_episode(world: World, sock: Socket, learn: bool) -> Tuple[float, 
     bits, steps = 0.0, 0
     while True:
         sock.act(obs, 0.0, learn)
-        if not learn:
+        if not learn and world.nerves.kind == "categorical":
             probs = checked_probs(sock.predict(), world.nerves.size)
             bits -= math.log2(max(float(probs[world.target()]), MIN_PROB))
+        elif not learn:
+            bits += world.prediction_error(sock.predict())
         steps += 1
         obs, _, terminal, truncated = world.step(0)
         if terminal or truncated:

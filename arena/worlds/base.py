@@ -96,6 +96,12 @@ class ScrambledWorld(World):
         """Target symbol expressed in the scrambled index space."""
         return int(np.flatnonzero(self.obs_perm == self.inner.target())[0])
 
+    def prediction_error(self, prediction: np.ndarray) -> float:
+        """Score a real-valued prediction made in the scrambled wiring."""
+        unscrambled = np.empty(self.nerves.size)
+        unscrambled[self.obs_perm] = np.asarray(prediction) * self.obs_sign
+        return self.inner.prediction_error(unscrambled)
+
     def episode_score(self) -> Optional[float]:
         return self.inner.episode_score()
 
