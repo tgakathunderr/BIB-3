@@ -54,6 +54,7 @@ class PredictiveCortex:
     NORM_EPS = 1e-5
     LEAK = 0.01
     MIRROR = 0.003  # share of feedback renewed by each noise burst
+    YOUTH = 300  # young feedback moves faster, but never by more than 1 / YOUTH
 
     def __init__(self, inputs: int, hidden: Sequence[int], outputs: int,
                  rng: np.random.Generator, sparsity: float = 0.9,
@@ -175,9 +176,10 @@ class PredictiveCortex:
 
     def _mirror(self, changes: List[np.ndarray]) -> None:
         """A noise burst: neurons fire at random, and each feedback synapse moves
-        towards how its two neurons fired together. Young feedback moves fastest."""
+        towards how its two neurons fired together. A few bursts say little, and
+        trusting them too much gives errors so large they wreck a deep stream."""
         self.bursts += 1
-        mix = max(self.MIRROR, 1.0 / self.bursts)
+        mix = max(self.MIRROR, 1.0 / (self.bursts + self.YOUTH))
         grown = []
         for wire, w, change in zip(self.feedback, self.weights[1:], changes):
             stream = wire.shape[0]  # an aside input sends no errors back

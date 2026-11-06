@@ -64,3 +64,15 @@ def test_hidden_layers_must_share_a_width():
 def test_sparse_start_leaves_most_synapses_silent():
     cortex = PredictiveCortex(50, (64,), 2, np.random.default_rng(2), sparsity=0.9)
     assert (cortex.weights[0] == 0).mean() == pytest.approx(0.9, abs=0.02)
+
+
+def test_first_noise_bursts_cannot_blow_up_the_feedback():
+    cortex = PredictiveCortex(4, (64, 64), 8, np.random.default_rng(0), sparsity=0.0)
+    before = [np.linalg.norm(wire) for wire in cortex.feedback]
+    x = np.random.default_rng(1).normal(size=4)
+    for _ in range(5):
+        activity = cortex.sweep(x)
+        tags = cortex.tags(activity, np.ones(8))
+        cortex.adjust([0.0 * t for t in tags.weights], [0.0 * t for t in tags.biases], [0.0] * 3)
+    for wire, size in zip(cortex.feedback, before):
+        assert np.linalg.norm(wire) < 1.5 * size
