@@ -298,7 +298,7 @@ class Grid(Family):
 
 
 class Maze(Family):
-    """Find a far goal in a random graph: reward only on arrival, so it takes planning."""
+    """Find a far goal in a fixed random graph: reward only on arrival."""
 
     name = "maze"
     LIMIT = 40
@@ -383,8 +383,107 @@ class Needs(Family):
         return self._roll(self._any), self._roll(self._best)
 
 
+class Nesting(Stream):
+    """Brackets of several kinds, nested: what closes next depends on a hidden stack."""
+
+    name = "nesting"
+    LENGTH = 512
+    CLOSE = 0.5  # chance of closing when both opening and closing are allowed
+
+    def __init__(self, seed: int, split: str) -> None:
+        super().__init__(seed, split)
+        self.kinds, self.deepest = int(self.rule.integers(2, 5)), int(self.rule.integers(6, 13))
+        self.nerves = NerveSpec(size=2 * self.kinds, kind="categorical")
+        self.motor = MotorSpec(size=1)
+
+    def _tokens(self) -> np.ndarray:
+        stack, out = [], []
+        for _ in range(self.LENGTH):
+            closing = len(stack) == self.deepest or (stack and self.rng.random() < self.CLOSE)
+            if closing:
+                out.append(self.kinds + stack.pop())
+            else:
+                stack.append(int(self.rng.integers(self.kinds)))
+                out.append(stack[-1])
+        return np.array(out)
+
+    def reference(self) -> Tuple[float, float]:
+        choice = float(np.log2(self.kinds))
+        mixed = 1.0 + (1.0 - self.CLOSE) * choice  # close or open, then which kind to open
+        tokens = self._tokens()
+        depth, total = 0, 0.0
+        for token in tokens:
+            total += choice if depth == 0 else (0.0 if depth == self.deepest else mixed)
+            depth += 1 if token < self.kinds else -1
+        return float(np.log2(self.nerves.size)), total / len(tokens)
+
+
+class Compose(Family):
+    """The right action comes from combining two symbols: neither one alone says anything."""
+
+    name = "compose"
+
+    def __init__(self, seed: int, split: str) -> None:
+        super().__init__(seed, split)
+        self.symbols = int(self.rule.integers(3, 8))
+        self.nerves, self.motor = NerveSpec(size=2 * self.symbols), MotorSpec(size=self.symbols)
+        self.first, self.second = self.rule.permutation(self.symbols), self.rule.permutation(self.symbols)
+
+    def reset(self) -> np.ndarray:
+        self.a, self.b = self.rng.integers(self.symbols, size=2)
+        return np.concatenate([np.eye(self.symbols)[self.a], np.eye(self.symbols)[self.b]])
+
+    def step(self, action: Action) -> StepResult:
+        right = (self.first[self.a] + self.second[self.b]) % self.symbols
+        return np.zeros(self.nerves.size), float(int(action) == right), True, False
+
+    def reference(self) -> Tuple[float, float]:
+        return 1.0 / self.symbols, 1.0
+
+
+class Reroute(Maze):
+    """Paths close at random each episode, and the closures are visible: a fixed habit
+    cannot work, so reaching the goal takes working out a new route."""
+
+    name = "reroute"
+    CLOSED = 0.25
+
+    def __init__(self, seed: int, split: str) -> None:
+        super().__init__(seed, split)
+        self.nerves = NerveSpec(size=2 * self.nodes + 3 * self.nodes)
+
+    def _see(self) -> np.ndarray:
+        return np.concatenate([super()._see(), self.closed.ravel().astype(float)])
+
+    def reset(self) -> np.ndarray:
+        self.closed = self.rng.random((self.nodes, 3)) < self.CLOSED
+        return super().reset()
+
+    def step(self, action: Action) -> StepResult:
+        if self.closed[self.at, int(action)]:
+            self.t += 1
+            return self._see(), 0.0, False, self.t >= self.LIMIT
+        return super().step(action)
+
+    def _best(self, _: np.ndarray) -> int:
+        seen, queue = {int(self.at)}, deque()
+        for move in range(3):
+            if not self.closed[self.at, move]:
+                queue.append((int(self.edges[self.at, move]), move))
+        while queue:
+            node, first = queue.popleft()
+            if node == self.goal:
+                return first
+            if node not in seen:
+                seen.add(node)
+                queue.extend((int(self.edges[node, m]), first) for m in range(3)
+                             if not self.closed[node, m])
+        return 0
+
+
 FAMILIES: Dict[str, Type[Family]] = {
-    cls.name: cls for cls in (Reflex, Shifting, Recall, Reach, Signal, Chain, Copy, Grid, Maze, Needs)
+    cls.name: cls for cls in (Reflex, Shifting, Recall, Reach, Signal, Chain, Copy, Grid, Maze, Needs,
+                                Nesting, Compose, Reroute)
 }
 
 
