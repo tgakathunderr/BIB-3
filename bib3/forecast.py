@@ -19,7 +19,7 @@ from typing import Optional, Tuple
 import numpy as np
 
 from bib3.basal_ganglia import FORGETTING, policy
-from bib3.cortex.pc import Activity, PredictiveCortex
+from bib3.cortex.pc import Activity, Core, PredictiveCortex
 from bib3.hippocampus import Hippocampus, HippocampusConfig
 
 SEED_OFFSET = 1303  # own stream, so the forecast never disturbs the brain's choices
@@ -27,7 +27,7 @@ SEED_OFFSET = 1303  # own stream, so the forecast never disturbs the brain's cho
 
 @dataclass(frozen=True)
 class ForecastConfig:
-    hidden: Tuple[int, ...] = (512,)
+    hidden: Tuple[int, ...] = (512, 512)
     rate: float = 0.003  # step size at birth
     settling: float = 50_000.0  # age at which the step has halved
     episodes: HippocampusConfig = field(default_factory=HippocampusConfig)
@@ -35,13 +35,15 @@ class ForecastConfig:
 
 class Forecast:
     def __init__(self, size: int, memory: int, seed: int, cfg: ForecastConfig,
-                 categorical: bool = True, held: int = 0) -> None:
+                 categorical: bool = True, held: int = 0, core: Optional[Core] = None) -> None:
         self.size = size
+        self.categorical = categorical
         self.read = policy if categorical else (lambda output: output)
         self.cfg = cfg
         rng = np.random.default_rng(seed + SEED_OFFSET)
         recalled = 2 * (size + 1)  # each span of memory: what it recalls and how familiar
-        self.cortex = PredictiveCortex(size * memory + held + recalled, cfg.hidden, size, rng)
+        self.cortex = PredictiveCortex(size * memory + held + recalled, cfg.hidden, size, rng,
+                                       core=core)
         self.episodes = Hippocampus(size * memory, size, seed, cfg.episodes)
         self.ticks = 0  # the forecast's age; an episode ending does not reset it
         self.window = np.zeros(size * memory)
@@ -56,6 +58,15 @@ class Forecast:
         step = self.step_size()
         self.cortex.adjust([step * t for t in tags.weights], [step * t for t in tags.biases],
                            [FORGETTING * step] * len(tags.weights))
+
+    def miss(self, x: np.ndarray) -> float:
+        """How wrong the last guess was about this input."""
+        if self.guess is None:
+            return 0.0
+        guess = self.read(self.guess.output)
+        if self.categorical:
+            return -float(np.log(max(float(guess @ x), 1e-12)))
+        return float(np.mean((x - guess) ** 2))
 
     def sense(self, x: np.ndarray, learn: bool, held: np.ndarray = np.zeros(0)) -> None:
         """Learn from how the last guess turned out, then guess again."""

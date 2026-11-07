@@ -26,9 +26,9 @@ SEED_OFFSET = 3701
 
 @dataclass(frozen=True)
 class HippocampusConfig:
-    slots: int = 4096  # lasting memories, oldest overwritten first
+    slots: int = 131_072  # lasting memories, oldest overwritten first
     recent: int = 32  # memories of the last few moments
-    code: int = 128  # size of a key
+    code: int = 64  # size of a key
     sharpness: float = 30.0  # how strongly the closest memory wins
     certainty: float = 20.0  # how quickly familiarity falls as a match weakens
 
@@ -37,8 +37,8 @@ class Store:
     """A ring of key and value patterns."""
 
     def __init__(self, slots: int, code: int, size: int) -> None:
-        self.keys = np.zeros((slots, code))
-        self.values = np.zeros((slots, size))
+        self.keys = np.zeros((slots, code), dtype=np.float32)
+        self.values = np.zeros((slots, size), dtype=np.float32)
         self.count = 0
 
     def write(self, key: np.ndarray, value: np.ndarray) -> None:
@@ -74,10 +74,10 @@ class Hippocampus:
         filled = store.filled()
         if filled == 0:
             return np.zeros(self.size), 0.0
-        match = store.keys[:filled] @ key
+        match = store.keys[:filled] @ key.astype(np.float32)
         best = float(match.max())
         weights = np.exp(self.cfg.sharpness * (match - best))
-        recalled = (weights / weights.sum()) @ store.values[:filled]
+        recalled = (weights / weights.sum()).astype(np.float32) @ store.values[:filled]
         return recalled, float(np.exp(-self.cfg.certainty * (1.0 - best)))
 
     def recall(self, cue: np.ndarray) -> np.ndarray:

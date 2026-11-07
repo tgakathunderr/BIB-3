@@ -30,13 +30,13 @@ class Brain:
     """One brain plugged into one body."""
 
     def __init__(self, nerves, motor, seed: int, cfg: BrainConfig,
-                 cores: Optional[Tuple[Core, Core]] = None) -> None:
+                 cores: Optional[Tuple[Core, Core, Core]] = None) -> None:
         self.rng = np.random.default_rng(seed)
         self.norm = SensoryNorm(nerves.size)
         self.drives = Drives(nerves.intero)
         # A frozen cortex could never grow input wiring, so that lesion keeps random wiring.
         empty = not cfg.ganglia.frozen_cortex
-        acting, valuing = cores or (None, None)
+        acting, valuing, guessing = cores or (None, None, None)
         self.categorical = nerves.kind == "categorical"
         self.working = WorkingMemory(nerves.size, seed, cfg.held)
         self.actor = PredictiveCortex(nerves.size, cfg.hidden, motor.size, self.rng,
@@ -45,9 +45,9 @@ class Brain:
                                        core=valuing, aside=cfg.held.width)
         self.motor = motor_for(motor.kind)
         self.ganglia = BasalGanglia(self.actor, self.critic, cfg.ganglia, self.motor)
-        self.novelty = (BlindNovelty if cfg.blind_curiosity else Novelty)(nerves.size, seed)
+        self.novelty = (BlindNovelty if cfg.blind_curiosity else Novelty)(seed)
         self.foresight = Forecast(nerves.size, cfg.memory, seed, cfg.forecast, self.categorical,
-                                  cfg.held.width)
+                                  cfg.held.width, guessing)
         self.before: Optional[Tuple[Activity, Activity]] = None
         self.action = 0
 
@@ -65,8 +65,8 @@ class Brain:
         x = self._scaled(obs, learn)
         sensed = np.asarray(obs, dtype=np.float64) if self.categorical else x
         held = self.working.sense(sensed)
+        novel = self.novelty(self.foresight.miss(sensed)) if learn else 0.0
         self.foresight.sense(sensed, learn, self.working.state)
-        novel = self.novelty(x) if learn else 0.0
         if learn and self.before is not None:
             self.ganglia.reinforce(self.before, self.action, felt, self._value(x), False, False,
                                    novel)
@@ -81,7 +81,8 @@ class Brain:
             value, novel = 0.0, 0.0
             if obs is not None and not terminal:
                 x = self._scaled(obs, learn)
-                value, novel = self._value(x), self.novelty(x)
+                sensed = np.asarray(obs, dtype=np.float64) if self.categorical else x
+                value, novel = self._value(x), self.novelty(self.foresight.miss(sensed))
             self.ganglia.reinforce(self.before, self.action, felt, value, terminal, True, novel)
         self.before = None
         self.drives.rest()
@@ -100,9 +101,9 @@ class BIB:
 
     def __init__(self, cfg: BrainConfig = BrainConfig()) -> None:
         self.cfg = cfg
-        self.cores: Optional[Tuple[Core, Core]] = None
+        self.cores: Optional[Tuple[Core, Core, Core]] = None
 
     def plug(self, nerves, motor, seed: int) -> Brain:
         body = Brain(nerves, motor, seed, self.cfg, self.cores)
-        self.cores = (body.actor.core, body.critic.core)
+        self.cores = (body.actor.core, body.critic.core, body.foresight.cortex.core)
         return body

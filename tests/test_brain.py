@@ -176,14 +176,14 @@ def test_the_end_of_an_episode_does_not_make_the_cortex_young_again():
 
 def test_unfamiliar_input_is_more_novel_than_familiar_input():
     rng = np.random.default_rng(0)
-    novelty = Novelty(4, 0)
-    for _ in range(3000):
-        familiar = novelty(rng.normal(0.0, 0.1, 4))
-    assert novelty(np.full(4, 3.0)) > 1.0 > familiar
+    novelty = Novelty(0)
+    for _ in range(300):
+        familiar = novelty(float(rng.normal(1.0, 0.1)))
+    assert novelty(3.0) > 1.0 > familiar
 
 
 def test_blind_curiosity_ignores_what_the_brain_senses():
-    a, b = BlindNovelty(4, 0), BlindNovelty(4, 0)
+    a, b = BlindNovelty(0), BlindNovelty(0)
     assert a(np.zeros(4)) == b(np.ones(4))
 
 
@@ -195,12 +195,11 @@ def test_curiosity_fades_with_the_brains_age():
     assert ganglia.wonder(1.0) == pytest.approx(young / 2)
 
 
-def test_novelty_does_not_learn_when_learning_is_off():
-    world = make_world("cartpole", 0, "eval")
+def test_novelty_does_not_change_when_learning_is_off():
+    world = make_world("cartpole", 0, "train")
     brain = _brain(world)
-    before = brain.novelty.readout.copy()
-    run_episode(world, brain, learn=False)
-    assert np.array_equal(before, brain.novelty.readout)
+    brain.act(world.reset(), 0.0, False)
+    assert brain.novelty.n == 0
 
 
 def _stream(period: int, length: int, size: int = 6) -> list:
@@ -414,3 +413,16 @@ def test_a_continuous_body_gets_a_vector_and_learns_to_aim():
         run_episode(train, brain, learn=True)
     after = np.mean([run_episode(held_out, brain, learn=False)[0] for _ in range(100)])
     assert after > before
+
+
+def test_all_bodies_share_one_prediction_core():
+    a, b, _ = _two_bodies()
+    assert a.foresight.cortex.core is b.foresight.cortex.core
+
+
+def test_a_forecast_miss_is_large_for_the_unexpected():
+    forecast = Forecast(6, 2, 0, ForecastConfig())
+    for x in _stream(2, 3000):
+        forecast.sense(x, learn=True)
+    forecast.sense(np.eye(6)[0], learn=False)
+    assert forecast.miss(np.eye(6)[5]) > forecast.miss(np.eye(6)[1])
