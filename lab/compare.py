@@ -33,6 +33,7 @@ def config(c: dict) -> BrainConfig:
     episodes = HippocampusConfig(**{k: c[k] for k in ("slots", "code", "recent", "sharpness", "rivals")
                                     if k in c})
     forecast = ForecastConfig(episodes=episodes, **({"hidden": tuple(c["h"])} if "h" in c else {}),
+                              **({"spans": tuple(c["spans"])} if "spans" in c else {}),
                               **{k: c[k] for k in ("rate", "settling") if k in c})
     extra = {"hidden": tuple(c["hidden"])} if "hidden" in c else {}
     return BrainConfig(forecast=forecast, memory=c.get("m", 4), held=MemoryConfig(**c.get("held", {})),

@@ -216,7 +216,7 @@ def test_forecast_learns_a_repeating_sequence():
 
 def _pattern_accuracy(memory: int) -> float:
     pattern = [0, 1, 0, 2]  # what follows 0 depends on what came before it
-    forecast = Forecast(3, memory, 0, ForecastConfig())
+    forecast = Forecast(3, memory, 0, ForecastConfig(spans=(memory,)))
     for i in range(6000):
         forecast.sense(np.eye(3)[pattern[i % 4]], learn=True)
     hits = 0

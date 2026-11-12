@@ -28,6 +28,7 @@ from arena.metrics import curve_auc, summarize
 from arena.worlds import WORLDS, make_world
 from bib3 import BIB, BrainConfig
 from bib3.basal_ganglia import GangliaConfig
+from bib3.forecast import ForecastConfig
 from bib3.memory import MemoryConfig
 
 BRAINS = {
@@ -36,7 +37,8 @@ BRAINS = {
     "bib3_frozen_cortex": BrainConfig(ganglia=GangliaConfig(frozen_cortex=True)),
     "bib3_blind_curiosity": BrainConfig(blind_curiosity=True),
     "bib3_no_curiosity": BrainConfig(ganglia=GangliaConfig(curiosity=0.0)),
-    "bib3_no_memory": BrainConfig(memory=1, held=MemoryConfig(width=0)),
+    "bib3_no_memory": BrainConfig(memory=1, held=MemoryConfig(width=0),
+                                  forecast=ForecastConfig(spans=(1,))),
 }
 # Lesions that only say something in one world run only there.
 LESION_WORLDS = {"bib3_blind_curiosity": {"acrobot"}, "bib3_no_curiosity": {"acrobot"},

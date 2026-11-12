@@ -31,6 +31,7 @@ class ForecastConfig:
     rate: float = 0.003  # step size at birth
     settling: float = 50_000.0  # age at which the step has halved
     episodes: HippocampusConfig = field(default_factory=HippocampusConfig)
+    spans: Tuple[int, ...] = (1, 2, 4, 8, 16)  # how far back each memory looks to recognise a moment
 
 
 class Forecast:
@@ -41,12 +42,16 @@ class Forecast:
         self.read = policy if categorical else (lambda output: output)
         self.cfg = cfg
         rng = np.random.default_rng(seed + SEED_OFFSET)
-        recalled = 2 * (size + 1)  # each span of memory: what it recalls and how familiar
+        # Each memory answers twice (recent and lasting): what it recalls and how familiar.
+        recalled = len(cfg.spans) * 2 * (size + 1)
         self.cortex = PredictiveCortex(size * memory + held + recalled, cfg.hidden, size, rng,
                                        core=core)
-        self.episodes = Hippocampus(size * memory, size, seed, cfg.episodes)
+        # A short look back is often matched but vague; a long one is rarely matched but exact.
+        self.episodes = [Hippocampus(size * span, size, seed + i, cfg.episodes)
+                         for i, span in enumerate(cfg.spans)]
+        self.seen = size * memory  # how much of the past the cortex itself is shown
+        self.past = np.zeros(size * max(memory, *cfg.spans))
         self.ticks = 0  # the forecast's age; an episode ending does not reset it
-        self.window = np.zeros(size * memory)
         self.guess: Optional[Activity] = None
 
     def step_size(self) -> float:
@@ -69,17 +74,24 @@ class Forecast:
     def sense(self, x: np.ndarray, learn: bool, held: np.ndarray = np.zeros(0)) -> None:
         """Learn from how the last guess turned out, then guess again."""
         if self.guess is not None:
-            self.episodes.store(self.window, x, lasting=learn)
+            for span, memory in zip(self.cfg.spans, self.episodes):
+                memory.store(self.past[:self.size * span], x, lasting=learn)
             if learn:
                 self._learn(x)
-        self.window = np.concatenate([x, self.window[:-self.size]])
-        remembered = self.episodes.recall(self.window)
-        self.guess = self.cortex.sweep(np.concatenate([self.window, held, remembered]))
+        self.past = np.concatenate([x, self.past[:-self.size]])
+        remembered = [memory.recall(self.past[:self.size * span])
+                      for span, memory in zip(self.cfg.spans, self.episodes)]
+        self.guess = self.cortex.sweep(np.concatenate([self.window, held, *remembered]))
+
+    @property
+    def window(self) -> np.ndarray:
+        return self.past[:self.seen]
 
     def expected(self) -> np.ndarray:
         return self.read(self.guess.output)
 
     def rest(self) -> None:
-        self.window = np.zeros_like(self.window)
+        self.past = np.zeros_like(self.past)
         self.guess = None
-        self.episodes.rest()
+        for memory in self.episodes:
+            memory.rest()
