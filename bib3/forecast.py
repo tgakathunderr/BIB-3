@@ -53,11 +53,9 @@ class Forecast:
         return self.cfg.rate / (1.0 + self.ticks / self.cfg.settling)
 
     def _learn(self, x: np.ndarray) -> None:
-        tags = self.cortex.tags(self.guess, x - self.read(self.guess.output))
         self.ticks += 1
         step = self.step_size()
-        self.cortex.adjust([step * t for t in tags.weights], [step * t for t in tags.biases],
-                           [FORGETTING * step] * len(tags.weights))
+        self.cortex.learn(self.guess, x - self.read(self.guess.output), step, FORGETTING * step)
 
     def miss(self, x: np.ndarray) -> float:
         """How wrong the last guess was about this input."""

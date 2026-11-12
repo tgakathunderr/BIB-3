@@ -53,7 +53,8 @@ class Core:
 class PredictiveCortex:
     NORM_EPS = 1e-5
     LEAK = 0.01
-    MIRROR = 0.003  # share of feedback renewed by each noise burst
+    MIRROR = 0.003  # share of feedback renewed by noise, per tick
+    BURST = 16  # ticks between noise bursts
     YOUTH = 300  # young feedback moves faster, but never by more than 1 / YOUTH
 
     def __init__(self, inputs: int, hidden: Sequence[int], outputs: int,
@@ -83,7 +84,8 @@ class PredictiveCortex:
         self._top_feedback = feedback[-1]
         self.gain = 1.0 / np.sqrt(len(hidden))  # keeps the stream's size steady with depth
         self.noise = np.random.default_rng(int(rng.integers(2**31)))
-        self.bursts = 0
+        self.ticks = 0
+        self.fading = [1.0] * len(weights)
 
     @staticmethod
     def _sparse(n_out: int, n_in: int, sparsity: float, rng: np.random.Generator) -> np.ndarray:
@@ -151,9 +153,9 @@ class PredictiveCortex:
         reading = np.concatenate([rates[-1], aside])
         return Activity(rates, drives, weights[-1] @ reading + biases[-1], reading)
 
-    def tags(self, activity: Activity, signal: np.ndarray) -> Tags:
-        """Credit for a pattern of output nudges: each synapse is tagged with
-        post-synaptic error x pre-synaptic rate."""
+    def _errors(self, activity: Activity, signal: np.ndarray) -> List[np.ndarray]:
+        """Each layer's error for a pattern of output nudges, carried down by
+        the feedback synapses alone."""
         top = np.asarray(signal, dtype=np.float64)
         wires = self.feedback
         stream = wires[-1] @ top
@@ -163,28 +165,51 @@ class PredictiveCortex:
             errors.insert(0, self._rate_feedback(activity.drives[i], gain * stream))
             if i:
                 stream = stream + wires[i - 1] @ errors[0]
+        return errors
+
+    def tags(self, activity: Activity, signal: np.ndarray) -> Tags:
+        """Credit for a pattern of output nudges: each synapse is tagged with
+        post-synaptic error x pre-synaptic rate."""
+        errors = self._errors(activity, signal)
         rates = [*activity.rates[:-1], activity.reading]
         return Tags([np.outer(e, r) for e, r in zip(errors, rates)], errors)
+
+    def learn(self, activity: Activity, signal: np.ndarray, step: float, forget: float) -> None:
+        """One plain step along this moment's tags."""
+        errors = [step * e for e in self._errors(activity, signal)]
+        rates = [*activity.rates[:-1], activity.reading]
+        self.adjust([np.outer(e, r) for e, r in zip(errors, rates)], errors,
+                    [forget] * len(errors))
 
     def adjust(self, weights: List[np.ndarray], biases: List[np.ndarray],
                forget: List[float]) -> None:
         """Apply synaptic changes. Each feedback synapse changes as its forward
-        partner does, and ``forget`` fades each layer's forward synapses a little."""
-        self.weights = [(1.0 - f) * w + d for w, d, f in zip(self.weights, weights, forget)]
-        self.biases = [b + d for b, d in zip(self.biases, biases)]
-        self._mirror(weights[1:])
+        partner does. ``forget`` fades each layer's forward synapses a little;
+        the fading builds up and is applied at the next noise burst."""
+        for i, (w, change) in enumerate(zip(self.weights, weights)):
+            w += change
+            self.fading[i] *= 1.0 - forget[i]
+        for b, change in zip(self.biases, biases):
+            b += change
+        for wire, change in zip(self.feedback, weights[1:]):
+            wire += change[:, :wire.shape[0]].T  # an aside input sends no errors back
+        self.ticks += 1
+        if self.ticks % self.BURST == 0:
+            self._mirror()
 
-    def _mirror(self, changes: List[np.ndarray]) -> None:
+    def _mirror(self) -> None:
         """A noise burst: neurons fire at random, and each feedback synapse moves
         towards how its two neurons fired together. A few bursts say little, and
         trusting them too much gives errors so large they wreck a deep stream."""
-        self.bursts += 1
-        mix = max(self.MIRROR, 1.0 / (self.bursts + self.YOUTH))
-        grown = []
-        for wire, w, change in zip(self.feedback, self.weights[1:], changes):
-            stream = wire.shape[0]  # an aside input sends no errors back
-            below = self.noise.normal(size=stream)
-            grown.append((1.0 - mix) * wire + mix * np.outer(below, w[:, :stream] @ below)
-                         + change[:, :stream].T)
-        self.core.feedback = grown[:-1]
-        self._top_feedback = grown[-1]
+        mix = max(self.MIRROR, 1.0 / (self.ticks + self.YOUTH))
+        share = 1.0 - (1.0 - mix) ** self.BURST
+        for w, fade in zip(self.weights, self.fading):
+            if fade != 1.0:
+                w *= fade
+        self.fading = [1.0] * len(self.fading)
+        for wire, w in zip(self.feedback, self.weights[1:]):
+            stream = wire.shape[0]
+            below = self.noise.normal(size=(self.BURST, stream))
+            fired = below @ w[:, :stream].T
+            wire *= 1.0 - share
+            wire += (share / self.BURST) * (below.T @ fired)

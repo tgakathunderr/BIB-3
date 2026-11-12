@@ -317,8 +317,9 @@ def test_one_brain_shares_its_core_across_bodies_but_not_its_wiring():
 
 def test_learning_in_one_body_reaches_the_core_of_the_other():
     a, b, world = _two_bodies()
-    before = a.actor.weights[1]
-    run_episode(world, b, learn=True)
+    before = a.actor.weights[1].copy()
+    for _ in range(5):
+        run_episode(world, b, learn=True)
     assert a.actor.weights[1] is b.actor.weights[1]
     assert not np.array_equal(before, a.actor.weights[1])
 

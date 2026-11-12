@@ -70,7 +70,7 @@ def test_first_noise_bursts_cannot_blow_up_the_feedback():
     cortex = PredictiveCortex(4, (64, 64), 8, np.random.default_rng(0), sparsity=0.0)
     before = [np.linalg.norm(wire) for wire in cortex.feedback]
     x = np.random.default_rng(1).normal(size=4)
-    for _ in range(5):
+    for _ in range(40):
         activity = cortex.sweep(x)
         tags = cortex.tags(activity, np.ones(8))
         cortex.adjust([0.0 * t for t in tags.weights], [0.0 * t for t in tags.biases], [0.0] * 3)
