@@ -427,3 +427,14 @@ def test_a_forecast_miss_is_large_for_the_unexpected():
         forecast.sense(x, learn=True)
     forecast.sense(np.eye(6)[0], learn=False)
     assert forecast.miss(np.eye(6)[5]) > forecast.miss(np.eye(6)[1])
+
+
+def test_memory_takes_room_only_as_it_fills_and_keeps_what_it_held():
+    memory = Hippocampus(6, 3, 0, HippocampusConfig(slots=5000, recent=8))
+    cues = np.random.default_rng(5).normal(size=(1500, 6))
+    assert len(memory.lasting.keys) < 5000
+    for i, cue in enumerate(cues):
+        memory.store(cue, np.eye(3)[i % 3], lasting=True)
+    assert 1500 <= len(memory.lasting.keys) <= 5000
+    assert _lasting(memory, cues[3]).argmax() == 0
+    assert _lasting(memory, cues[1400]).argmax() == 1400 % 3

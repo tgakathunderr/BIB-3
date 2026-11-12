@@ -27,7 +27,7 @@ SEED_OFFSET = 1303  # own stream, so the forecast never disturbs the brain's cho
 
 @dataclass(frozen=True)
 class ForecastConfig:
-    hidden: Tuple[int, ...] = (512, 512)
+    hidden: Tuple[int, ...] = (512,)
     rate: float = 0.003  # step size at birth
     settling: float = 50_000.0  # age at which the step has halved
     episodes: HippocampusConfig = field(default_factory=HippocampusConfig)

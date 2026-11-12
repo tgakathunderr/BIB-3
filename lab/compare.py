@@ -1,0 +1,79 @@
+"""Development tool: compare brain settings on full worlds and generated families.
+
+    python -m lab.compare out.jsonl '{"base": {}, "wide": {"h": [1024]}}' world:text:900 family:chain:820,821
+
+Use development seeds only. Results append to ``reports/<out>``. Scores for
+families are the share of the way from random play to the best possible.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+
+for _var in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_var, "1")
+
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from typing import Dict, List
+
+import arena.probes as probes
+from arena.loop import train
+from arena.runner import BUDGETS, REPORTS
+from arena.worlds import make_world
+from bib3 import BIB, BrainConfig
+from bib3.forecast import ForecastConfig
+from bib3.hippocampus import HippocampusConfig
+from bib3.memory import MemoryConfig
+
+JOBS = 8  # each brain can hold a large memory, so runs are limited by RAM
+
+
+def config(c: dict) -> BrainConfig:
+    episodes = HippocampusConfig(**{k: c[k] for k in ("slots", "code", "recent", "sharpness", "rivals")
+                                    if k in c})
+    forecast = ForecastConfig(episodes=episodes, **({"hidden": tuple(c["h"])} if "h" in c else {}),
+                              **{k: c[k] for k in ("rate", "settling") if k in c})
+    extra = {"hidden": tuple(c["hidden"])} if "hidden" in c else {}
+    return BrainConfig(forecast=forecast, memory=c.get("m", 4), held=MemoryConfig(**c.get("held", {})),
+                       **extra)
+
+
+def one(variant: str, c: dict, kind: str, name: str, seed: int) -> dict:
+    cfg = config(c)
+    if kind == "family":
+        probes.BIB = lambda: BIB(cfg)
+        row = probes.run_probe(name, seed)
+        score, seconds = row.get("share", float("nan")), row.get("seconds", 0.0)
+    else:
+        b = BUDGETS[name]
+        learning, held_out = make_world(name, seed, "train"), make_world(name, seed, "eval")
+        result = train(learning, held_out, BIB(cfg).plug(learning.nerves, learning.motor, seed),
+                       b.steps, b.checkpoints, b.eval_episodes, b.final_episodes)
+        score, seconds = result.final, result.seconds
+    return {"variant": variant, "name": name, "seed": seed, "score": round(score, 3),
+            "seconds": int(seconds)}
+
+
+def main() -> None:
+    out, variants = REPORTS / sys.argv[1], json.loads(sys.argv[2])
+    tasks = []
+    for spec in sys.argv[3:]:
+        kind, name, seeds = spec.split(":")
+        tasks += [(v, c, kind, name, int(s)) for v, c in variants.items() for s in seeds.split(",")]
+    tasks.sort(key=lambda t: t[2] == "family")  # long world runs first
+    rows: List[Dict] = []
+    with ProcessPoolExecutor(max_workers=min(len(tasks), JOBS), max_tasks_per_child=1) as pool, \
+            out.open("a", encoding="utf-8") as log:
+        for done in as_completed([pool.submit(one, *t) for t in tasks]):
+            rows.append(done.result())
+            print(json.dumps(rows[-1]), file=log, flush=True)
+    for name in sorted({r["name"] for r in rows}):
+        for variant in variants:
+            got = [r["score"] for r in sorted(rows, key=lambda r: r["seed"])
+                   if r["name"] == name and r["variant"] == variant]
+            print(f"{name:9s} {variant:14s} {sum(got) / len(got):8.3f}  {got}")
+
+
+if __name__ == "__main__":
+    main()

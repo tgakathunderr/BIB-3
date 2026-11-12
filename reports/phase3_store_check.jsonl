@@ -1,0 +1,8 @@
+{"variant": "base", "name": "recall", "seed": 822, "score": 1.0, "seconds": 175}
+{"variant": "base", "name": "recall", "seed": 820, "score": 0.96, "seconds": 177}
+{"variant": "base", "name": "signal", "seed": 820, "score": 0.832, "seconds": 275}
+{"variant": "base", "name": "copy", "seed": 820, "score": 0.544, "seconds": 289}
+{"variant": "base", "name": "copy", "seed": 821, "score": 0.515, "seconds": 292}
+{"variant": "base", "name": "nesting", "seed": 820, "score": 0.525, "seconds": 347}
+{"variant": "base", "name": "chain", "seed": 821, "score": 0.785, "seconds": 351}
+{"variant": "base", "name": "chain", "seed": 820, "score": 0.767, "seconds": 355}

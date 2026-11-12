@@ -31,23 +31,40 @@ class HippocampusConfig:
     code: int = 64  # size of a key
     sharpness: float = 30.0  # how strongly the closest memory wins
     certainty: float = 20.0  # how quickly familiarity falls as a match weakens
+    rivals: int = 32  # closest memories that compete to be recalled
 
 
 class Store:
-    """A ring of key and value patterns."""
+    """A ring of key and value patterns that takes up room only as it fills."""
+
+    START = 1024
 
     def __init__(self, slots: int, code: int, size: int) -> None:
-        self.keys = np.zeros((slots, code), dtype=np.float32)
-        self.values = np.zeros((slots, size), dtype=np.float32)
+        self.slots = slots
+        room = min(slots, self.START)
+        self.keys = np.zeros((room, code), dtype=np.float32)
+        self.values = np.zeros((room, size), dtype=np.float32)
         self.count = 0
 
+    @staticmethod
+    def _roomier(old: np.ndarray, room: int) -> np.ndarray:
+        new = np.zeros((room, old.shape[1]), dtype=np.float32)
+        new[:len(old)] = old
+        return new
+
+    def _grow(self) -> None:
+        room = min(self.slots, 2 * len(self.keys))
+        self.keys, self.values = self._roomier(self.keys, room), self._roomier(self.values, room)
+
     def write(self, key: np.ndarray, value: np.ndarray) -> None:
-        self.keys[self.count % len(self.keys)] = key
-        self.values[self.count % len(self.keys)] = value
+        if self.count >= len(self.keys) and len(self.keys) < self.slots:
+            self._grow()
+        self.keys[self.count % self.slots] = key
+        self.values[self.count % self.slots] = value
         self.count += 1
 
     def filled(self) -> int:
-        return min(self.count, len(self.keys))
+        return min(self.count, self.slots)
 
 
 class Hippocampus:
@@ -75,9 +92,13 @@ class Hippocampus:
         if filled == 0:
             return np.zeros(self.size), 0.0
         match = store.keys[:filled] @ key.astype(np.float32)
+        values = store.values[:filled]
+        if filled > self.cfg.rivals:  # only the closest memories compete
+            close = np.argpartition(match, -self.cfg.rivals)[-self.cfg.rivals:]
+            match, values = match[close], values[close]
         best = float(match.max())
         weights = np.exp(self.cfg.sharpness * (match - best))
-        recalled = (weights / weights.sum()).astype(np.float32) @ store.values[:filled]
+        recalled = (weights / weights.sum()).astype(np.float32) @ values
         return recalled, float(np.exp(-self.cfg.certainty * (1.0 - best)))
 
     def recall(self, cue: np.ndarray) -> np.ndarray:
