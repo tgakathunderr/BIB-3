@@ -39,11 +39,12 @@ class Store:
 
     START = 1024
 
-    def __init__(self, slots: int, code: int, size: int) -> None:
+    def __init__(self, slots: int, code: int, size: int, scene: int = 0) -> None:
         self.slots = slots
         room = min(slots, self.START)
         self.keys = np.zeros((room, code), dtype=np.float32)
         self.values = np.zeros((room, size), dtype=np.float32)
+        self.scenes = np.zeros((room, scene), dtype=np.float32)  # the moment itself, for replay
         self.count = 0
 
     @staticmethod
@@ -55,12 +56,14 @@ class Store:
     def _grow(self) -> None:
         room = min(self.slots, 2 * len(self.keys))
         self.keys, self.values = self._roomier(self.keys, room), self._roomier(self.values, room)
+        self.scenes = self._roomier(self.scenes, room)
 
-    def write(self, key: np.ndarray, value: np.ndarray) -> None:
+    def write(self, key: np.ndarray, value: np.ndarray, scene: np.ndarray = np.zeros(0)) -> None:
         if self.count >= len(self.keys) and len(self.keys) < self.slots:
             self._grow()
         self.keys[self.count % self.slots] = key
         self.values[self.count % self.slots] = value
+        self.scenes[self.count % self.slots] = scene[:self.scenes.shape[1]]
         self.count += 1
 
     def filled(self) -> int:
@@ -68,12 +71,13 @@ class Store:
 
 
 class Hippocampus:
-    def __init__(self, cue: int, size: int, seed: int, cfg: HippocampusConfig) -> None:
+    def __init__(self, cue: int, size: int, seed: int, cfg: HippocampusConfig,
+                 replayable: bool = False) -> None:
         rng = np.random.default_rng(seed + SEED_OFFSET)
         self.size = size
         self.cfg = cfg
         self.project = rng.normal(size=(cfg.code, cue)) / np.sqrt(cue)
-        self.lasting = Store(cfg.slots, cfg.code, size)
+        self.lasting = Store(cfg.slots, cfg.code, size, cue if replayable else 0)
         self.fresh = Store(cfg.recent, cfg.code, size)
 
     def key(self, cue: np.ndarray) -> np.ndarray:
@@ -84,7 +88,7 @@ class Hippocampus:
         key = self.key(cue)
         self.fresh.write(key, value)
         if lasting:
-            self.lasting.write(key, value)
+            self.lasting.write(key, value, cue)
 
     def _closest(self, store: Store, key: np.ndarray) -> Tuple[np.ndarray, np.ndarray, float]:
         """The closest memories: how much each counts, what each holds, and the best match."""
@@ -115,6 +119,15 @@ class Hippocampus:
         spoken = float(weights @ np.linalg.norm(values, axis=1))
         agreement = float(np.linalg.norm(recalled)) / (spoken + 1e-12)
         return recalled * agreement * float(np.exp(-self.cfg.certainty * (1.0 - best)))
+
+    def dream(self, rng: np.random.Generator) -> Tuple[int, np.ndarray]:
+        """A lasting memory chosen at random to be lived again: where it is kept, and the moment."""
+        slot = int(rng.integers(self.lasting.filled()))
+        return slot, self.lasting.scenes[slot].astype(np.float64)
+
+    def fade(self, slot: int, keep: float) -> None:
+        """A memory the cortex has been taught no longer needs to speak as loudly."""
+        self.lasting.values[slot] *= keep
 
     def recall(self, cue: np.ndarray) -> np.ndarray:
         key = self.key(cue)

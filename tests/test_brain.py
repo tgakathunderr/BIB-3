@@ -473,3 +473,43 @@ def test_memories_that_disagree_give_quieter_advice_than_memories_that_agree():
         split.store(cue, np.array([1.0, 0.0, 0.0]) * (1 if i % 2 else -1), lasting=True)
     assert np.linalg.norm(agreeing.advise(cue)) > 0.9
     assert np.linalg.norm(split.advise(cue)) < 0.01
+
+
+def _taught(cfg=BrainConfig(), learn=True):
+    """A brain that has lived the same rewarded moment several times."""
+    world = make_world("spirals", 0, "train")
+    brain = _brain(world, cfg)
+    obs = world.reset()
+    for _ in range(8):
+        brain.act(obs, 0.0, learn)
+        brain.end(obs, 1.0, True, learn)
+    return brain
+
+
+def test_sleep_moves_the_cortex_towards_what_memory_advises():
+    brain = _taught(BrainConfig(sleep=0))
+    scene, quiet = brain.cue[:-1], np.zeros_like(brain.working.reading)
+    advice = brain.lessons.advise(brain.cue)
+    assert np.linalg.norm(advice) > 0
+    before = brain.actor.sweep(scene, quiet).output
+    brain.sleep()
+    assert (brain.actor.sweep(scene, quiet).output - before) @ advice > 0
+
+
+def test_lessons_replayed_in_sleep_fade_from_memory():
+    brain = _taught(BrainConfig(sleep=0))
+    before = np.linalg.norm(brain.lessons.lasting.values)
+    brain.sleep()
+    assert np.linalg.norm(brain.lessons.lasting.values) < before
+
+
+def test_the_brain_sleeps_once_it_has_been_awake_long_enough():
+    assert _taught(BrainConfig(sleep=4)).slept >= 1
+
+
+def test_a_sleep_lesion_never_sleeps():
+    assert _taught(BrainConfig(sleep=0)).slept == 0
+
+
+def test_the_brain_does_not_sleep_when_learning_is_off():
+    assert _taught(BrainConfig(sleep=4), learn=False).slept == 0

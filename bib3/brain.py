@@ -18,6 +18,7 @@ from bib3.socket import SensoryNorm
 
 
 LESSON_SEED = 17
+DREAM_SEED = 29
 
 
 @dataclass(frozen=True)
@@ -30,6 +31,8 @@ class BrainConfig:
     held: MemoryConfig = field(default_factory=MemoryConfig)
     habit: float = 3.0  # how strongly remembered lessons speak to action; lesion: 0
     lessons: int = 131_072  # lessons kept; older ones give way, so stale advice passes
+    sleep: int = 0  # waking ticks before the brain sleeps at the next pause; off until sleep earns its place
+    dreams: int = 200  # lessons replayed in one sleep
 
 
 class Brain:
@@ -58,7 +61,12 @@ class Brain:
         # similar one at once, long before the cortex has slowly learned it.
         self.habit = cfg.habit
         self.lessons = Hippocampus(nerves.size + 1, motor.size, seed + LESSON_SEED,
-                                   replace(cfg.forecast.episodes, slots=cfg.lessons))
+                                   replace(cfg.forecast.episodes, slots=cfg.lessons),
+                                   replayable=True)
+        self.cfg = cfg
+        self.dreamer = np.random.default_rng(seed + DREAM_SEED)
+        self.awake = 0  # ticks of learning since the last sleep
+        self.slept = 0
         self.cue = np.zeros(nerves.size + 1)
         self.before: Optional[Tuple[Activity, Activity]] = None
         self.action = 0
@@ -76,6 +84,7 @@ class Brain:
                    novel: float) -> None:
         dopamine = self.ganglia.reinforce(self.before, self.action, felt, value, terminal, over,
                                           novel)
+        self.awake += 1
         if self.habit:
             lesson = dopamine * self.motor.credit(self.before[0].output, self.action)
             self.lessons.store(self.cue, lesson, lasting=True)
@@ -114,6 +123,25 @@ class Brain:
         self.before = None
         self.drives.rest()
         self.foresight.rest()
+        if learn and self.cfg.sleep and self.awake >= self.cfg.sleep:
+            self.sleep()
+
+    def sleep(self) -> None:
+        """Consolidation. Remembered lessons are lived again and taught to the cortex, which
+        learns them slowly. A memory hands over only what the cortex took: it fades by the
+        share of its advice the cortex now gives by itself, so what the brain does in that
+        moment stays the same while the knowledge changes hands."""
+        quiet = np.zeros_like(self.working.reading)
+        for _ in range(min(self.cfg.dreams, self.lessons.lasting.filled())):
+            slot, scene = self.lessons.dream(self.dreamer)
+            spoken = self.habit * self.lessons.advise(scene)
+            before = self.actor.sweep(scene[:-1], quiet)
+            self.ganglia.consolidate(before, spoken)
+            moved = self.actor.sweep(scene[:-1], quiet).output - before.output
+            taken = float(moved @ spoken) / (float(spoken @ spoken) + 1e-12)
+            self.lessons.fade(slot, 1.0 - min(max(taken, 0.0), 1.0))
+        self.awake = 0
+        self.slept += 1
 
     def predict(self) -> np.ndarray:
         guess = self.foresight.expected()

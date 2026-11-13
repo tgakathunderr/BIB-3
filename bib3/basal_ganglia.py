@@ -140,6 +140,20 @@ class BasalGanglia:
         self.critic = Plasticity(critic, fade, cfg.rate, cfg.critic_caution, cfg.frozen_cortex,
                                  cfg.settling)
 
+    def consolidate(self, acted: Activity, lesson: np.ndarray) -> None:
+        """Teach the actor one remembered lesson, with no dopamine and no trace of the past.
+        The bounded step would make every lesson equally loud, so the lesson's own strength
+        sets how far the cortex moves: a faint or disputed memory teaches almost nothing."""
+        strength = float(np.linalg.norm(lesson))
+        if strength < 1e-9:
+            return
+        age, core = self.actor.ticks, self.actor.cortex.core.ticks
+        self.actor.reset()
+        self.actor.apply(acted, lesson / strength, 0.0, min(strength, 1.0))
+        self.actor.reset()
+        # A dream is not new experience: it does not bring the critical period closer to its end.
+        self.actor.ticks, self.actor.cortex.core.ticks = age, core
+
     def wonder(self, novelty: float) -> float:
         """What novelty is worth as reward at this age."""
         return self.cfg.curiosity * novelty / (1.0 + self.actor.ticks / self.cfg.settling)
