@@ -134,25 +134,12 @@ class BasalGanglia:
         self.cfg = cfg
         self.motor = motor
         self.scale = RewardScale(cfg.gamma)
+        self.felt = 0.0  # the last reward as dopamine heard it
         fade = cfg.gamma * cfg.trace_decay
         self.actor = Plasticity(actor, fade, cfg.rate, cfg.actor_caution, cfg.frozen_cortex,
                                 cfg.settling)
         self.critic = Plasticity(critic, fade, cfg.rate, cfg.critic_caution, cfg.frozen_cortex,
                                  cfg.settling)
-
-    def consolidate(self, acted: Activity, lesson: np.ndarray) -> None:
-        """Teach the actor one remembered lesson, with no dopamine and no trace of the past.
-        The bounded step would make every lesson equally loud, so the lesson's own strength
-        sets how far the cortex moves: a faint or disputed memory teaches almost nothing."""
-        strength = float(np.linalg.norm(lesson))
-        if strength < 1e-9:
-            return
-        age, core = self.actor.ticks, self.actor.cortex.core.ticks
-        self.actor.reset()
-        self.actor.apply(acted, lesson / strength, 0.0, min(strength, 1.0))
-        self.actor.reset()
-        # A dream is not new experience: it does not bring the critical period closer to its end.
-        self.actor.ticks, self.actor.cortex.core.ticks = age, core
 
     def wonder(self, novelty: float) -> float:
         """What novelty is worth as reward at this age."""
@@ -162,15 +149,38 @@ class BasalGanglia:
                   after_value: float, terminal: bool, over: bool, novelty: float = 0.0) -> float:
         """One tick of learning. Returns the dopamine signal."""
         acted, valued = before
-        gain = self.cfg.dopamine_gain
-        reward = self.scale(reward, over) + self.wonder(novelty)
-        future = 0.0 if terminal else self.cfg.gamma * after_value
-        dopamine = gain * (reward + future - float(valued.output[0]))
-        self.critic.apply(valued, np.ones(1), dopamine)
-        chosen = self.motor.credit(acted.output, action)
-        leak = self.cfg.leak * min(abs(dopamine), 1.0) * self.motor.strength(acted.output, action)
-        self.actor.apply(acted, chosen, dopamine, -leak)
+        self.felt = self.scale(reward, over) + self.wonder(novelty)
+        dopamine = self._dopamine(valued, self.felt, after_value, terminal)
+        self._teach(acted, valued, action, dopamine)
         if over:
             self.critic.reset()
             self.actor.reset()
         return dopamine
+
+    def relive(self, before: Tuple[Activity, Activity], action: Move, felt: float,
+               after_value: float, terminal: bool, kinship: float) -> float:
+        """A remembered moment lived again in sleep. The reward is the one felt then; the
+        surprise is today's, because the critic judging it has learned since. A dream stands
+        alone, carries no trace of the past, and does not bring the critical period nearer
+        its end. The actor learns from it only as far as it would still act that way
+        (``kinship``): what a different self did says little about what this one should do."""
+        acted, valued = before
+        ages = [(p.ticks, p.cortex.core.ticks) for p in (self.actor, self.critic)]
+        dopamine = self._dopamine(valued, felt, after_value, terminal)
+        self._teach(acted, valued, action, dopamine, kinship)
+        for pathway, (age, core) in zip((self.actor, self.critic), ages):
+            pathway.reset()
+            pathway.ticks, pathway.cortex.core.ticks = age, core
+        return dopamine
+
+    def _dopamine(self, valued: Activity, felt: float, after_value: float,
+                  terminal: bool) -> float:
+        future = 0.0 if terminal else self.cfg.gamma * after_value
+        return self.cfg.dopamine_gain * (felt + future - float(valued.output[0]))
+
+    def _teach(self, acted: Activity, valued: Activity, action: Move, dopamine: float,
+               share: float = 1.0) -> None:
+        self.critic.apply(valued, np.ones(1), dopamine)
+        chosen = self.motor.credit(acted.output, action)
+        leak = self.cfg.leak * min(abs(dopamine), 1.0) * self.motor.strength(acted.output, action)
+        self.actor.apply(acted, chosen, share * dopamine, -share * leak)

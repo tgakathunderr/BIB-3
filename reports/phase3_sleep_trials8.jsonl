@@ -1,0 +1,15 @@
+{"variant": "sleep1k", "name": "spirals", "seed": 905, "score": 0.886, "seconds": 55}
+{"variant": "sleep1k", "name": "spirals", "seed": 906, "score": 0.964, "seconds": 55}
+{"variant": "sleep1k", "name": "spirals", "seed": 907, "score": 0.918, "seconds": 56}
+{"variant": "sleep1k", "name": "shifting", "seed": 820, "score": 0.733, "seconds": 91}
+{"variant": "sleep1k", "name": "shifting", "seed": 821, "score": 0.627, "seconds": 92}
+{"variant": "sleep1k", "name": "shifting", "seed": 822, "score": 0.8, "seconds": 93}
+{"variant": "sleep1k", "name": "grid", "seed": 820, "score": 0.823, "seconds": 437}
+{"variant": "sleep1k", "name": "grid", "seed": 821, "score": 0.922, "seconds": 438}
+{"variant": "sleep1k", "name": "maze", "seed": 820, "score": 0.937, "seconds": 326}
+{"variant": "sleep1k", "name": "maze", "seed": 821, "score": 0.851, "seconds": 316}
+{"variant": "sleep1k", "name": "signal", "seed": 820, "score": 0.865, "seconds": 556}
+{"variant": "sleep1k", "name": "chain", "seed": 820, "score": 0.773, "seconds": 882}
+{"variant": "sleep1k", "name": "needs", "seed": 820, "score": 1.0, "seconds": 580}
+{"variant": "sleep1k", "name": "pong", "seed": 906, "score": 10.833, "seconds": 3717}
+{"variant": "sleep1k", "name": "pong", "seed": 905, "score": 10.667, "seconds": 3836}

@@ -16,6 +16,7 @@ from arena.worlds.generated import make_family
 from bib3.forecast import Forecast, ForecastConfig
 from bib3.hippocampus import Hippocampus, HippocampusConfig
 from bib3.memory import MemoryConfig, WorkingMemory
+from bib3.motor import motor_for
 from bib3.socket import SensoryNorm
 
 
@@ -486,21 +487,35 @@ def _taught(cfg=BrainConfig(), learn=True):
     return brain
 
 
-def test_sleep_moves_the_cortex_towards_what_memory_advises():
-    brain = _taught(BrainConfig(sleep=0))
-    scene, quiet = brain.cue[:-1], np.zeros_like(brain.working.reading)
-    advice = brain.lessons.advise(brain.cue)
-    assert np.linalg.norm(advice) > 0
-    before = brain.actor.sweep(scene, quiet).output
-    brain.sleep()
-    assert (brain.actor.sweep(scene, quiet).output - before) @ advice > 0
+def _napless():
+    """A brain that keeps moments for sleep but has not yet slept."""
+    return _taught(BrainConfig(sleep=10_000))
 
 
-def test_lessons_replayed_in_sleep_fade_from_memory():
-    brain = _taught(BrainConfig(sleep=0))
-    before = np.linalg.norm(brain.lessons.lasting.values)
+def test_sleep_teaches_the_critic_from_remembered_moments():
+    brain = _napless()
+    scene, held = brain.cue[:-1], brain.held
+    before = brain.critic.sweep(scene, held).output[0]
     brain.sleep()
-    assert np.linalg.norm(brain.lessons.lasting.values) < before
+    assert brain.critic.sweep(scene, held).output[0] > before  # the moment was rewarded
+
+
+def test_sleep_keeps_each_lesson_as_it_is_now_understood():
+    brain = _napless()
+    before = brain.lessons.lasting.values[:8].copy()
+    brain.sleep()
+    assert not np.allclose(brain.lessons.lasting.values[:8], before)
+
+
+def test_dreams_do_not_age_the_brain():
+    brain = _napless()
+    age = (brain.ganglia.actor.ticks, brain.actor.core.ticks)
+    brain.sleep()
+    assert (brain.ganglia.actor.ticks, brain.actor.core.ticks) == age
+
+
+def test_a_brain_that_never_sleeps_keeps_no_moments():
+    assert _taught(BrainConfig(sleep=0)).lessons.lasting.scenes.shape[1] == 0
 
 
 def test_the_brain_sleeps_once_it_has_been_awake_long_enough():
@@ -513,3 +528,22 @@ def test_a_sleep_lesion_never_sleeps():
 
 def test_the_brain_does_not_sleep_when_learning_is_off():
     assert _taught(BrainConfig(sleep=4), learn=False).slept == 0
+
+
+def test_a_dream_teaches_the_actor_only_as_far_as_it_would_still_act_that_way():
+    def moved(kinship):
+        brain = _napless()
+        x, held = brain.cue[:-1], brain.held
+        before = brain.actor.sweep(x, held)
+        brain.ganglia.relive((before, brain.critic.sweep(x, held)), 0, 5.0, 0.0, True, kinship)
+        return np.linalg.norm(brain.actor.sweep(x, held).output - before.output)
+    assert moved(1.0) > 0
+    assert moved(0.0) == 0
+
+
+@pytest.mark.parametrize("kind", ["discrete", "continuous"])
+def test_an_action_is_likeliest_under_the_output_that_intends_it(kind):
+    motor = motor_for(kind)
+    near, far = np.array([2.0, 0.0, 0.0]), np.array([0.0, 2.0, 0.0])
+    action = 0 if kind == "discrete" else near
+    assert motor.likelihood(near, action) > motor.likelihood(far, action)

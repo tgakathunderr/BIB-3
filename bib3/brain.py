@@ -31,8 +31,8 @@ class BrainConfig:
     held: MemoryConfig = field(default_factory=MemoryConfig)
     habit: float = 3.0  # how strongly remembered lessons speak to action; lesion: 0
     lessons: int = 131_072  # lessons kept; older ones give way, so stale advice passes
-    sleep: int = 0  # waking ticks before the brain sleeps at the next pause; off until sleep earns its place
-    dreams: int = 200  # lessons replayed in one sleep
+    sleep: int = 2_000  # waking ticks before the brain sleeps at the next pause; lesion: 0
+    dreams: int = 1_000  # moments lived again in one sleep
 
 
 class Brain:
@@ -62,7 +62,9 @@ class Brain:
         self.habit = cfg.habit
         self.lessons = Hippocampus(nerves.size + 1, motor.size, seed + LESSON_SEED,
                                    replace(cfg.forecast.episodes, slots=cfg.lessons),
-                                   replayable=True)
+                                   self._moment_size(nerves, motor, cfg) if cfg.sleep else 0)
+        self.discrete = motor.kind != "continuous"
+        self.held = np.zeros(cfg.held.width)  # working memory as it was when the cue was sensed
         self.cfg = cfg
         self.dreamer = np.random.default_rng(seed + DREAM_SEED)
         self.awake = 0  # ticks of learning since the last sleep
@@ -87,15 +89,23 @@ class Brain:
         self.awake += 1
         if self.habit:
             lesson = dopamine * self.motor.credit(self.before[0].output, self.action)
-            self.lessons.store(self.cue, lesson, lasting=True)
+            self.lessons.store(self.cue, lesson, True, self._moment(terminal, over))
 
     def _intend(self, x: np.ndarray, held: np.ndarray) -> Activity:
         """What the cortex wants to do, plus what similar moments taught."""
         acted = self.actor.sweep(x, held)
-        self.cue = np.append(x, 1.0)  # the constant lets strength of sensation count, not only its pattern
         if self.habit:
-            acted.output = acted.output + self.habit * self.lessons.advise(self.cue)
+            acted.output = acted.output + self.habit * self.lessons.advise(self._cue(x))
         return acted
+
+    @staticmethod
+    def _cue(x: np.ndarray) -> np.ndarray:
+        return np.append(x, 1.0)  # the constant lets strength of sensation count, not only its pattern
+
+    @staticmethod
+    def _moment_size(nerves, motor, cfg: BrainConfig) -> int:
+        did = motor.size if motor.kind == "continuous" else 1
+        return nerves.size + 1 + cfg.held.width + did + 4
 
     def act(self, obs: np.ndarray, reward: float, learn: bool) -> Move:
         felt = reward + self.drives.feel(obs)
@@ -107,6 +117,7 @@ class Brain:
         if learn and self.before is not None:
             self._reinforce(felt, self._value(x), False, False, novel)
         acted, valued = self._intend(x, held), self.critic.sweep(x, held)
+        self.cue, self.held = self._cue(x), held
         self.action = self.motor.choose(acted.output, learn, self.rng)
         self.before = (acted, valued)
         return self.action
@@ -126,20 +137,44 @@ class Brain:
         if learn and self.cfg.sleep and self.awake >= self.cfg.sleep:
             self.sleep()
 
+    def _moment(self, terminal: bool, over: bool) -> np.ndarray:
+        """Everything needed to live the last moment again."""
+        if not self.cfg.sleep:
+            return np.zeros(0)
+        did = np.atleast_1d(np.asarray(self.action, dtype=np.float64))
+        likely = self.motor.likelihood(self.before[0].output, self.action)
+        return np.concatenate([self.cue, self.held, did,
+                               [self.ganglia.felt, float(terminal), float(over), likely]])
+
+    def _relived(self, moment: np.ndarray) -> Tuple[np.ndarray, np.ndarray, Move, np.ndarray]:
+        """What was sensed, what was held in mind, what was done, and how it turned out."""
+        senses, memory = self.cue.size, self.held.size
+        did = moment[senses + memory:-4]
+        action = int(did[0]) if self.discrete else did
+        return moment[:senses - 1], moment[senses:senses + memory], action, moment[-4:]
+
     def sleep(self) -> None:
-        """Consolidation. Remembered lessons are lived again and taught to the cortex, which
-        learns them slowly. A memory hands over only what the cortex took: it fades by the
-        share of its advice the cortex now gives by itself, so what the brain does in that
-        moment stays the same while the knowledge changes hands."""
-        quiet = np.zeros_like(self.working.reading)
+        """Consolidation. Remembered moments are lived again in no order. The reward is the
+        one felt then, but the surprise is today's, so the cortex learns from old experience
+        what it could not see at the time, and each lesson is kept as it is now understood."""
         for _ in range(min(self.cfg.dreams, self.lessons.lasting.filled())):
-            slot, scene = self.lessons.dream(self.dreamer)
-            spoken = self.habit * self.lessons.advise(scene)
-            before = self.actor.sweep(scene[:-1], quiet)
-            self.ganglia.consolidate(before, spoken)
-            moved = self.actor.sweep(scene[:-1], quiet).output - before.output
-            taken = float(moved @ spoken) / (float(spoken @ spoken) + 1e-12)
-            self.lessons.fade(slot, 1.0 - min(max(taken, 0.0), 1.0))
+            slot, moment = self.lessons.dream(self.dreamer)
+            x, held, action, (felt, terminal, over, likely) = self._relived(moment)
+            later = None if terminal else self.lessons.after(slot)
+            if not terminal and (over or later is None):
+                continue  # what came next was never stored
+            value = 0.0
+            if later is not None:
+                after, holding = self._relived(later)[:2]
+                value = float(self.critic.sweep(after, holding).output[0])
+            acted = self._intend(x, held)
+            kinship = float(np.exp(min(self.motor.likelihood(acted.output, action) - likely, 0.0)))
+            dopamine = self.ganglia.relive((acted, self.critic.sweep(x, held)), action,
+                                           float(felt), value, bool(terminal), kinship)
+            if self.habit:
+                # Kept only as far as this self would still act that way, like the actor's share.
+                credit = self.motor.credit(acted.output, action)
+                self.lessons.rewrite(slot, kinship * dopamine * credit)
         self.awake = 0
         self.slept += 1
 

@@ -17,7 +17,7 @@ it lives through then reaches lasting memory.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Tuple
+from typing import Optional, Tuple
 
 import numpy as np
 
@@ -72,23 +72,25 @@ class Store:
 
 class Hippocampus:
     def __init__(self, cue: int, size: int, seed: int, cfg: HippocampusConfig,
-                 replayable: bool = False) -> None:
+                 scene: int = 0) -> None:
         rng = np.random.default_rng(seed + SEED_OFFSET)
         self.size = size
         self.cfg = cfg
         self.project = rng.normal(size=(cfg.code, cue)) / np.sqrt(cue)
-        self.lasting = Store(cfg.slots, cfg.code, size, cue if replayable else 0)
+        self.lasting = Store(cfg.slots, cfg.code, size, scene)
         self.fresh = Store(cfg.recent, cfg.code, size)
 
     def key(self, cue: np.ndarray) -> np.ndarray:
         code = self.project @ cue
         return code / (np.linalg.norm(code) + 1e-9)
 
-    def store(self, cue: np.ndarray, value: np.ndarray, lasting: bool) -> None:
+    def store(self, cue: np.ndarray, value: np.ndarray, lasting: bool,
+              scene: np.ndarray = np.zeros(0)) -> None:
+        """``scene`` is the moment in full, kept only by a memory that can live it again."""
         key = self.key(cue)
         self.fresh.write(key, value)
         if lasting:
-            self.lasting.write(key, value, cue)
+            self.lasting.write(key, value, scene)
 
     def _closest(self, store: Store, key: np.ndarray) -> Tuple[np.ndarray, np.ndarray, float]:
         """The closest memories: how much each counts, what each holds, and the best match."""
@@ -121,13 +123,21 @@ class Hippocampus:
         return recalled * agreement * float(np.exp(-self.cfg.certainty * (1.0 - best)))
 
     def dream(self, rng: np.random.Generator) -> Tuple[int, np.ndarray]:
-        """A lasting memory chosen at random to be lived again: where it is kept, and the moment."""
-        slot = int(rng.integers(self.lasting.filled()))
+        """A lasting memory chosen to be lived again: where it is kept, and the moment.
+        Any memory may come back, but recent ones come back most."""
+        age = int(self.lasting.filled() * rng.random() ** 2)
+        slot = (self.lasting.count - 1 - age) % self.lasting.slots
         return slot, self.lasting.scenes[slot].astype(np.float64)
 
-    def fade(self, slot: int, keep: float) -> None:
-        """A memory the cortex has been taught no longer needs to speak as loudly."""
-        self.lasting.values[slot] *= keep
+    def after(self, slot: int) -> Optional[np.ndarray]:
+        """The moment that followed this one, unless this one is the newest."""
+        if slot == (self.lasting.count - 1) % self.lasting.slots:
+            return None
+        return self.lasting.scenes[(slot + 1) % self.lasting.slots].astype(np.float64)
+
+    def rewrite(self, slot: int, value: np.ndarray) -> None:
+        """A memory lived again is kept as it is now understood."""
+        self.lasting.values[slot] = value
 
     def recall(self, cue: np.ndarray) -> np.ndarray:
         key = self.key(cue)

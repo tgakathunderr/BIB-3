@@ -29,6 +29,9 @@ class Motor(Protocol):
     def strength(self, output: np.ndarray, action: Move) -> float:
         """How strongly the output favoured this action."""
 
+    def likelihood(self, output: np.ndarray, action: Move) -> float:
+        """How likely this output was to produce this action, as a logarithm."""
+
 
 class Choice:
     """One of a set of discrete actions."""
@@ -42,6 +45,9 @@ class Choice:
     def strength(self, output: np.ndarray, action: Move) -> float:
         return float(output[int(action)])
 
+    def likelihood(self, output: np.ndarray, action: Move) -> float:
+        return float(np.log(policy(output)[int(action)] + 1e-12))
+
 
 class Movement:
     """A vector of continuous values: an intended movement plus exploring noise."""
@@ -54,6 +60,9 @@ class Movement:
 
     def strength(self, output: np.ndarray, action: Move) -> float:
         return 0.0
+
+    def likelihood(self, output: np.ndarray, action: Move) -> float:
+        return float(-np.sum((np.asarray(action) - output) ** 2) / (2.0 * SPREAD ** 2))
 
 
 def motor_for(kind: str) -> Motor:
