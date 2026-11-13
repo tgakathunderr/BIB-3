@@ -1,7 +1,7 @@
 """The brain: wiring only. One tick = sense, feel, learn, choose."""
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Optional, Tuple
 
 import numpy as np
@@ -11,9 +11,13 @@ from bib3.cortex.pc import Activity, Core, PredictiveCortex
 from bib3.curiosity import BlindNovelty, Novelty
 from bib3.drives import Drives
 from bib3.forecast import Forecast, ForecastConfig
+from bib3.hippocampus import Hippocampus
 from bib3.memory import MemoryConfig, WorkingMemory
 from bib3.motor import Move, motor_for
 from bib3.socket import SensoryNorm
+
+
+LESSON_SEED = 17
 
 
 @dataclass(frozen=True)
@@ -24,6 +28,8 @@ class BrainConfig:
     memory: int = 4  # recent inputs the forecast can see; lesion: 1
     forecast: ForecastConfig = field(default_factory=ForecastConfig)
     held: MemoryConfig = field(default_factory=MemoryConfig)
+    habit: float = 3.0  # how strongly remembered lessons speak to action; lesion: 0
+    lessons: int = 131_072  # lessons kept; older ones give way, so stale advice passes
 
 
 class Brain:
@@ -48,6 +54,12 @@ class Brain:
         self.novelty = (BlindNovelty if cfg.blind_curiosity else Novelty)(seed)
         self.foresight = Forecast(nerves.size, cfg.memory, seed, cfg.forecast, self.categorical,
                                   cfg.held.width, guessing)
+        # What dopamine taught in each moment, kept so that one experience can guide the next
+        # similar one at once, long before the cortex has slowly learned it.
+        self.habit = cfg.habit
+        self.lessons = Hippocampus(nerves.size + 1, motor.size, seed + LESSON_SEED,
+                                   replace(cfg.forecast.episodes, slots=cfg.lessons))
+        self.cue = np.zeros(nerves.size + 1)
         self.before: Optional[Tuple[Activity, Activity]] = None
         self.action = 0
 
@@ -60,6 +72,22 @@ class Brain:
     def _value(self, x: np.ndarray) -> float:
         return float(self.critic.sweep(x, self.working.reading).output[0])
 
+    def _reinforce(self, felt: float, value: float, terminal: bool, over: bool,
+                   novel: float) -> None:
+        dopamine = self.ganglia.reinforce(self.before, self.action, felt, value, terminal, over,
+                                          novel)
+        if self.habit:
+            lesson = dopamine * self.motor.credit(self.before[0].output, self.action)
+            self.lessons.store(self.cue, lesson, lasting=True)
+
+    def _intend(self, x: np.ndarray, held: np.ndarray) -> Activity:
+        """What the cortex wants to do, plus what similar moments taught."""
+        acted = self.actor.sweep(x, held)
+        self.cue = np.append(x, 1.0)  # the constant lets strength of sensation count, not only its pattern
+        if self.habit:
+            acted.output = acted.output + self.habit * self.lessons.advise(self.cue)
+        return acted
+
     def act(self, obs: np.ndarray, reward: float, learn: bool) -> Move:
         felt = reward + self.drives.feel(obs)
         x = self._scaled(obs, learn)
@@ -68,9 +96,8 @@ class Brain:
         novel = self.novelty(self.foresight.miss(sensed)) if learn else 0.0
         self.foresight.sense(sensed, learn, self.working.state)
         if learn and self.before is not None:
-            self.ganglia.reinforce(self.before, self.action, felt, self._value(x), False, False,
-                                   novel)
-        acted, valued = self.actor.sweep(x, held), self.critic.sweep(x, held)
+            self._reinforce(felt, self._value(x), False, False, novel)
+        acted, valued = self._intend(x, held), self.critic.sweep(x, held)
         self.action = self.motor.choose(acted.output, learn, self.rng)
         self.before = (acted, valued)
         return self.action
@@ -83,7 +110,7 @@ class Brain:
                 x = self._scaled(obs, learn)
                 sensed = np.asarray(obs, dtype=np.float64) if self.categorical else x
                 value, novel = self._value(x), self.novelty(self.foresight.miss(sensed))
-            self.ganglia.reinforce(self.before, self.action, felt, value, terminal, True, novel)
+            self._reinforce(felt, value, terminal, True, novel)
         self.before = None
         self.drives.rest()
         self.foresight.rest()

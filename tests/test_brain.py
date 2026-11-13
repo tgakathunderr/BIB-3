@@ -438,3 +438,38 @@ def test_memory_takes_room_only_as_it_fills_and_keeps_what_it_held():
     assert 1500 <= len(memory.lasting.keys) <= 5000
     assert _lasting(memory, cues[3]).argmax() == 0
     assert _lasting(memory, cues[1400]).argmax() == 1400 % 3
+
+
+def test_a_lesson_from_one_moment_guides_the_next_similar_one():
+    world = make_world("spirals", 0, "train")
+    brain = _brain(world)
+    obs = world.reset()
+    brain.act(obs, 0.0, True)
+    brain.end(obs, 1.0, True, True)
+    assert brain.lessons.lasting.count == 1
+    plain = brain.actor.sweep(brain.cue[:-1], brain.working.reading).output
+    assert not np.allclose(brain._intend(brain.cue[:-1], brain.working.reading).output, plain)
+
+
+def test_a_lesson_lesion_stores_and_recalls_nothing():
+    world = make_world("spirals", 0, "train")
+    brain = _brain(world, BrainConfig(habit=0.0))
+    run_episode(world, brain, learn=True)
+    assert brain.lessons.lasting.count == 0
+
+
+def test_no_lessons_are_kept_when_learning_is_off():
+    world = make_world("spirals", 0, "train")
+    brain = _brain(world)
+    run_episode(world, brain, learn=False)
+    assert brain.lessons.lasting.count == 0
+
+
+def test_memories_that_disagree_give_quieter_advice_than_memories_that_agree():
+    cue = np.ones(6)
+    agreeing, split = _hippocampus(), _hippocampus()
+    for i in range(8):
+        agreeing.store(cue, np.array([1.0, 0.0, 0.0]), lasting=True)
+        split.store(cue, np.array([1.0, 0.0, 0.0]) * (1 if i % 2 else -1), lasting=True)
+    assert np.linalg.norm(agreeing.advise(cue)) > 0.9
+    assert np.linalg.norm(split.advise(cue)) < 0.01

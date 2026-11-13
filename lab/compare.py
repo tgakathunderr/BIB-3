@@ -26,7 +26,7 @@ from bib3.forecast import ForecastConfig
 from bib3.hippocampus import HippocampusConfig
 from bib3.memory import MemoryConfig
 
-JOBS = 8  # each brain can hold a large memory, so runs are limited by RAM
+JOBS = 4  # each brain can hold a large memory, so runs are limited by RAM
 
 
 def config(c: dict) -> BrainConfig:
@@ -36,6 +36,7 @@ def config(c: dict) -> BrainConfig:
                               **({"spans": tuple(c["spans"])} if "spans" in c else {}),
                               **{k: c[k] for k in ("rate", "settling") if k in c})
     extra = {"hidden": tuple(c["hidden"])} if "hidden" in c else {}
+    extra.update({k: c[k] for k in ("habit", "lessons") if k in c})
     return BrainConfig(forecast=forecast, memory=c.get("m", 4), held=MemoryConfig(**c.get("held", {})),
                        **extra)
 

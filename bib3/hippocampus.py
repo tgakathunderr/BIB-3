@@ -86,11 +86,9 @@ class Hippocampus:
         if lasting:
             self.lasting.write(key, value)
 
-    def read(self, store: Store, key: np.ndarray) -> Tuple[np.ndarray, float]:
-        """What one span of memory recalls, and how familiar the moment feels."""
+    def _closest(self, store: Store, key: np.ndarray) -> Tuple[np.ndarray, np.ndarray, float]:
+        """The closest memories: how much each counts, what each holds, and the best match."""
         filled = store.filled()
-        if filled == 0:
-            return np.zeros(self.size), 0.0
         match = store.keys[:filled] @ key.astype(np.float32)
         values = store.values[:filled]
         if filled > self.cfg.rivals:  # only the closest memories compete
@@ -98,8 +96,25 @@ class Hippocampus:
             match, values = match[close], values[close]
         best = float(match.max())
         weights = np.exp(self.cfg.sharpness * (match - best))
-        recalled = (weights / weights.sum()).astype(np.float32) @ values
-        return recalled, float(np.exp(-self.cfg.certainty * (1.0 - best)))
+        return (weights / weights.sum()).astype(np.float32), values, best
+
+    def read(self, store: Store, key: np.ndarray) -> Tuple[np.ndarray, float]:
+        """What one span of memory recalls, and how familiar the moment feels."""
+        if store.filled() == 0:
+            return np.zeros(self.size), 0.0
+        weights, values, best = self._closest(store, key)
+        return weights @ values, float(np.exp(-self.cfg.certainty * (1.0 - best)))
+
+    def advise(self, cue: np.ndarray) -> np.ndarray:
+        """What lasting memories of moments like this one say, spoken more softly
+        the less familiar the moment is and the less those memories agree."""
+        if self.lasting.filled() == 0:
+            return np.zeros(self.size)
+        weights, values, best = self._closest(self.lasting, self.key(cue))
+        recalled = weights @ values
+        spoken = float(weights @ np.linalg.norm(values, axis=1))
+        agreement = float(np.linalg.norm(recalled)) / (spoken + 1e-12)
+        return recalled * agreement * float(np.exp(-self.cfg.certainty * (1.0 - best)))
 
     def recall(self, cue: np.ndarray) -> np.ndarray:
         key = self.key(cue)
