@@ -27,11 +27,12 @@ DOUBT = 0.999  # how slowly its standing follows its recent record
 class Imagination:
     def __init__(self, model: Cerebellum, value: Callable[[np.ndarray], float],
                  intent: Callable[[np.ndarray, np.ndarray], np.ndarray], motor: Motor,
-                 gamma: float, depth: int, seed: int) -> None:
+                 gamma: float, depth: int, seed: int, beyond: float = 1.0) -> None:
         """``value`` is the critic's judgement of a scene. ``intent`` is what the actor
         would want in an imagined scene, given what it wants now."""
         self.model, self.value, self.intent = model, value, intent
         self.motor, self.gamma, self.depth = motor, gamma, depth
+        self.beyond = beyond  # how much the critic's view counts past the last imagined step
         self.rng = np.random.default_rng(seed)
         self.advice = np.zeros(0)  # its latest advice, before any scaling
         self.promised = 0.0  # the advantage it gave the action the body then took
@@ -46,12 +47,14 @@ class Imagination:
         for i, action in enumerate(options):
             ahead = self.model.imagine(x, self.motor.command(output, action))
             later = self._later(ahead.senses, output, depth - 1)
-            worth[i] = ahead.reward + self.gamma * (1.0 - ahead.ending) * later
+            # Each imagined step is a guess built on a guess, so what lies further off
+            # counts for less: a reward within reach now beats the same reward later.
+            worth[i] = ahead.reward + self.gamma * self.model.trust * (1.0 - ahead.ending) * later
         return options, worth
 
     def _later(self, x: np.ndarray, output: np.ndarray, depth: int) -> float:
         if depth <= 0:
-            return self.value(x)
+            return self.beyond * self.value(x) if self.beyond else 0.0
         return float(self._worth(x, self.intent(x, output), depth)[1].max())
 
     def lean(self, x: np.ndarray, output: np.ndarray) -> np.ndarray:

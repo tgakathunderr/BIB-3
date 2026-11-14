@@ -36,8 +36,9 @@ class BrainConfig:
     lessons: int = 131_072  # lessons kept; older ones give way, so stale advice passes
     sleep: int = 2_000  # waking ticks before the brain sleeps at the next pause; lesion: 0
     dreams: int = 1_000  # moments lived again in one sleep
-    foresight: float = 3.0  # how strongly imagined outcomes speak to action; lesion: 0
+    foresight: float = 10.0  # how strongly imagined outcomes speak to action; lesion: 0
     depth: int = 3  # actions imagined ahead
+    beyond: float = 0.0  # weight of the critic's value past the last imagined step; the far view is the cortex's
     cerebellum: CerebellumConfig = field(default_factory=CerebellumConfig)
 
 
@@ -76,7 +77,8 @@ class Brain:
         self.planning = 0.0 if self.categorical else cfg.foresight
         self.cerebellum = Cerebellum(nerves.size, motor.size, seed, cfg.cerebellum)
         self.imagination = Imagination(self.cerebellum, self._value, self._would, self.motor,
-                                       cfg.ganglia.gamma, cfg.depth, seed + IMAGINING_SEED)
+                                       cfg.ganglia.gamma, cfg.depth, seed + IMAGINING_SEED,
+                                       cfg.beyond)
         self.dreamer = np.random.default_rng(seed + DREAM_SEED)
         self.awake = 0  # ticks of learning since the last sleep
         self.slept = 0

@@ -669,3 +669,21 @@ def test_imagination_loses_its_say_when_dopamine_keeps_proving_it_wrong():
         mind.commit(np.array([1.0, 0.0, 0.0]))
         mind.check(-mind.promised)
     assert mind.skill == 0
+
+
+class _Patient(_Told):
+    """The second action pays at once and ends things; the first pays more, one step later."""
+
+    def imagine(self, x, command):
+        after = x.copy()
+        after[0] += command[0]
+        if command[1] > 0:
+            return Imagined(after, 1.0, 1.0)
+        return Imagined(after, 1.5 * float(x[0] > 0), 0.0)
+
+
+def test_imagination_prefers_a_reward_sooner_when_it_is_unsure_of_its_model():
+    sure = _imagining(_Patient(trust=1.0)).lean(np.zeros(2), np.zeros(2))
+    unsure = _imagining(_Patient(trust=0.5)).lean(np.zeros(2), np.zeros(2))
+    assert sure.argmax() == 0  # worth waiting for when the future is certain
+    assert unsure.argmax() == 1

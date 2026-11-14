@@ -36,7 +36,7 @@ def config(c: dict) -> BrainConfig:
                               **({"spans": tuple(c["spans"])} if "spans" in c else {}),
                               **{k: c[k] for k in ("rate", "settling") if k in c})
     extra = {"hidden": tuple(c["hidden"])} if "hidden" in c else {}
-    extra.update({k: c[k] for k in ("habit", "lessons", "sleep", "dreams", "foresight", "depth") if k in c})
+    extra.update({k: c[k] for k in ("habit", "lessons", "sleep", "dreams", "foresight", "depth", "beyond") if k in c})
     return BrainConfig(forecast=forecast, memory=c.get("m", 4), held=MemoryConfig(**c.get("held", {})),
                        **extra)
 

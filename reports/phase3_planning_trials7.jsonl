@@ -1,0 +1,14 @@
+{"variant": "seen", "name": "reroute", "seed": 822, "score": 0.363, "seconds": 647}
+{"variant": "seen", "name": "reroute", "seed": 821, "score": 0.428, "seconds": 703}
+{"variant": "seen10", "name": "reroute", "seed": 820, "score": 0.567, "seconds": 728}
+{"variant": "seen", "name": "reroute", "seed": 820, "score": 0.46, "seconds": 736}
+{"variant": "seen", "name": "maze", "seed": 821, "score": 0.919, "seconds": 443}
+{"variant": "seen", "name": "maze", "seed": 820, "score": 0.787, "seconds": 462}
+{"variant": "seen10", "name": "reroute", "seed": 821, "score": 0.504, "seconds": 688}
+{"variant": "seen10", "name": "reroute", "seed": 822, "score": 0.513, "seconds": 635}
+{"variant": "seen10", "name": "maze", "seed": 820, "score": 0.991, "seconds": 446}
+{"variant": "seen10", "name": "maze", "seed": 821, "score": 0.995, "seconds": 437}
+{"variant": "seen", "name": "grid", "seed": 820, "score": 0.765, "seconds": 854}
+{"variant": "seen", "name": "grid", "seed": 821, "score": 0.877, "seconds": 859}
+{"variant": "seen10", "name": "grid", "seed": 821, "score": 0.956, "seconds": 784}
+{"variant": "seen10", "name": "grid", "seed": 820, "score": 0.871, "seconds": 790}
