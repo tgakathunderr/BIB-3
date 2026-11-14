@@ -1,0 +1,132 @@
+"""Cerebellum: a forward model of what the body's own actions lead to.
+
+Given what is sensed and a copy of the motor command, it guesses how the senses
+will change. A second pathway then judges that change: what reward it brings,
+and whether it ends the episode. Reward is judged from where an action leads,
+not from the action, because that is where reward lives in most worlds. What
+really happens is the only teacher, so the cerebellum needs no reward to learn
+and learns from every tick. Each action gates its own view of the senses, so
+the same scene can lead to different places under different actions.
+
+It also rehearses. A few remembered moments are gone over again on every tick,
+which lets it learn a world from far less experience than living each moment
+once would take.
+
+The brain uses it to imagine: to try actions in its head before the body
+commits to one.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Tuple
+
+import numpy as np
+
+from bib3.basal_ganglia import FORGETTING
+from bib3.cortex.pc import PredictiveCortex
+
+SEED_OFFSET = 4409
+OUTCOMES = 2  # reward and ending
+
+
+@dataclass(frozen=True)
+class CerebellumConfig:
+    hidden: Tuple[int, ...] = (256,)
+    rate: float = 0.3  # share of each miss corrected at birth
+    settling: float = 250_000.0  # lessons, lived or rehearsed, before the step has halved
+    doubt: float = 0.999  # how slowly trust in the model follows its recent errors
+    kept: int = 20_000  # moments remembered for rehearsal, oldest forgotten first
+    rehearsals: int = 4  # remembered moments gone over again on each tick; lesion: 0
+
+
+@dataclass
+class Imagined:
+    """What the cerebellum expects an action to lead to."""
+
+    senses: np.ndarray
+    reward: float
+    ending: float  # how likely the episode is to end, 0 to 1
+
+
+class Rehearsal:
+    """A ring of recent moments: the scene, the command, and how it turned out."""
+
+    def __init__(self, slots: int, width: int) -> None:
+        self.moments = np.zeros((slots, width), dtype=np.float32)
+        self.count = 0
+
+    def keep(self, moment: np.ndarray) -> None:
+        self.moments[self.count % len(self.moments)] = moment
+        self.count += 1
+
+    def recall(self, rng: np.random.Generator) -> np.ndarray:
+        return self.moments[int(rng.integers(min(self.count, len(self.moments))))].astype(
+            np.float64)
+
+
+class Cerebellum:
+    def __init__(self, size: int, command: int, seed: int, cfg: CerebellumConfig) -> None:
+        self.size, self.command, self.cfg = size, command, cfg
+        rng = np.random.default_rng(seed + SEED_OFFSET)
+        self.cortex = PredictiveCortex(size + command + size * command, cfg.hidden, size, rng)
+        self.judge = PredictiveCortex(2 * size, cfg.hidden, OUTCOMES, rng)
+        self.memory = Rehearsal(cfg.kept, 2 * size + command + OUTCOMES)
+        self.rng = rng
+        self.ticks = 0  # lessons taken, lived or rehearsed
+        self.missed = 0.0  # recent size of its misses
+        self.moved = 0.0  # recent size of the real changes it had to guess
+
+    @staticmethod
+    def _view(x: np.ndarray, command: np.ndarray) -> np.ndarray:
+        return np.concatenate([x, command, np.outer(command, x).ravel()])
+
+    def imagine(self, x: np.ndarray, command: np.ndarray) -> Imagined:
+        """The senses are guessed as a change from now, since most of a scene stays put."""
+        change = self.cortex.sweep(self._view(x, command)).output
+        reward, ending = self.judge.sweep(np.concatenate([x, change])).output
+        return Imagined(x + change, float(reward), float(np.clip(ending, 0.0, 1.0)))
+
+    def _step(self, reading: np.ndarray) -> float:
+        """The step is shared out over the neurons that are firing, so a wide layer is as
+        steady as a narrow one."""
+        active = float(reading @ reading) + 1.0
+        return self.cfg.rate / (active * (1.0 + self.ticks / self.cfg.settling))
+
+    def _teach(self, x: np.ndarray, command: np.ndarray, change: np.ndarray,
+               outcome: np.ndarray) -> np.ndarray:
+        """One lesson for both pathways. Returns how the guess of the senses missed."""
+        self.ticks += 1
+        guess = self.cortex.sweep(self._view(x, command))
+        miss = change - guess.output
+        step = self._step(guess.reading)
+        self.cortex.learn(guess, miss, step, FORGETTING * step)
+        judged = self.judge.sweep(np.concatenate([x, change]))
+        step = self._step(judged.reading)
+        self.judge.learn(judged, outcome - judged.output, step, FORGETTING * step)
+        return miss
+
+    def _rehearse(self) -> None:
+        n, m = self.size, self.command
+        moment = self.memory.recall(self.rng)
+        self._teach(moment[:n], moment[n:n + m], moment[n + m:2 * n + m], moment[-OUTCOMES:])
+
+    def learn(self, x: np.ndarray, command: np.ndarray, after: np.ndarray, reward: float,
+              ended: bool) -> None:
+        """Compare the guess for the last action with what really followed, then rehearse."""
+        change, outcome = after - x, np.array([reward, float(ended)])
+        miss = self._teach(x, command, change, outcome)
+        # Trust is earned on fresh experience only: rehearsed moments are already half known.
+        keep = self.cfg.doubt
+        self.missed = keep * self.missed + (1.0 - keep) * float(miss @ miss)
+        self.moved = keep * self.moved + (1.0 - keep) * float(change @ change)
+        self.memory.keep(np.concatenate([x, command, change, outcome]))
+        for _ in range(self.cfg.rehearsals):
+            self._rehearse()
+
+    @property
+    def trust(self) -> float:
+        """How far imagination deserves a say: none while the model is no better than
+        guessing that nothing changes."""
+        if self.moved <= 0.0:  # nothing has yet been seen to change
+            return 0.0
+        return max(0.0, 1.0 - self.missed / self.moved)

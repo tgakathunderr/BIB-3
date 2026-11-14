@@ -7,11 +7,13 @@ from typing import Optional, Tuple
 import numpy as np
 
 from bib3.basal_ganglia import BasalGanglia, GangliaConfig
+from bib3.cerebellum import Cerebellum, CerebellumConfig
 from bib3.cortex.pc import Activity, Core, PredictiveCortex
 from bib3.curiosity import BlindNovelty, Novelty
 from bib3.drives import Drives
 from bib3.forecast import Forecast, ForecastConfig
 from bib3.hippocampus import Hippocampus
+from bib3.imagination import Imagination
 from bib3.memory import MemoryConfig, WorkingMemory
 from bib3.motor import Move, motor_for
 from bib3.socket import SensoryNorm
@@ -19,6 +21,7 @@ from bib3.socket import SensoryNorm
 
 LESSON_SEED = 17
 DREAM_SEED = 29
+IMAGINING_SEED = 41
 
 
 @dataclass(frozen=True)
@@ -33,6 +36,9 @@ class BrainConfig:
     lessons: int = 131_072  # lessons kept; older ones give way, so stale advice passes
     sleep: int = 2_000  # waking ticks before the brain sleeps at the next pause; lesion: 0
     dreams: int = 1_000  # moments lived again in one sleep
+    foresight: float = 3.0  # how strongly imagined outcomes speak to action; lesion: 0
+    depth: int = 3  # actions imagined ahead
+    cerebellum: CerebellumConfig = field(default_factory=CerebellumConfig)
 
 
 class Brain:
@@ -66,6 +72,11 @@ class Brain:
         self.discrete = motor.kind != "continuous"
         self.held = np.zeros(cfg.held.width)  # working memory as it was when the cue was sensed
         self.cfg = cfg
+        # Imagining needs actions that change what is sensed, which reading symbols does not.
+        self.planning = 0.0 if self.categorical else cfg.foresight
+        self.cerebellum = Cerebellum(nerves.size, motor.size, seed, cfg.cerebellum)
+        self.imagination = Imagination(self.cerebellum, self._value, self._would, self.motor,
+                                       cfg.ganglia.gamma, cfg.depth, seed + IMAGINING_SEED)
         self.dreamer = np.random.default_rng(seed + DREAM_SEED)
         self.awake = 0  # ticks of learning since the last sleep
         self.slept = 0
@@ -87,15 +98,36 @@ class Brain:
         dopamine = self.ganglia.reinforce(self.before, self.action, felt, value, terminal, over,
                                           novel)
         self.awake += 1
+        if self.planning:
+            self.imagination.check(dopamine)
         if self.habit:
             lesson = dopamine * self.motor.credit(self.before[0].output, self.action)
             self.lessons.store(self.cue, lesson, True, self._moment(terminal, over))
+
+    def _would(self, scene: np.ndarray, output: np.ndarray) -> np.ndarray:
+        """What the actor would want in an imagined scene. A choice among fixed actions
+        needs no new answer, since the same ones are open everywhere."""
+        if self.discrete:
+            return output
+        return self.actor.sweep(scene, self.working.reading).output
+
+    def _foresee(self, after: np.ndarray, ended: bool) -> None:
+        """The cerebellum learns what the last action led to."""
+        if self.planning:
+            command = self.motor.command(self.before[0].output, self.action)
+            self.cerebellum.learn(self.cue[:-1], command, after, self.ganglia.felt, ended)
 
     def _intend(self, x: np.ndarray, held: np.ndarray) -> Activity:
         """What the cortex wants to do, plus what similar moments taught."""
         acted = self.actor.sweep(x, held)
         if self.habit:
             acted.output = acted.output + self.habit * self.lessons.advise(self._cue(x))
+        return acted
+
+    def _plan(self, x: np.ndarray, acted: Activity, learn: bool) -> Activity:
+        """Lean towards the actions imagination expects to turn out best."""
+        if self.planning and self.cerebellum.trust > 0 and (learn or self.imagination.skill > 0):
+            acted.output = acted.output + self.planning * self.imagination.lean(x, acted.output)
         return acted
 
     @staticmethod
@@ -116,9 +148,12 @@ class Brain:
         self.foresight.sense(sensed, learn, self.working.state)
         if learn and self.before is not None:
             self._reinforce(felt, self._value(x), False, False, novel)
-        acted, valued = self._intend(x, held), self.critic.sweep(x, held)
+            self._foresee(x, False)
+        acted, valued = self._plan(x, self._intend(x, held), learn), self.critic.sweep(x, held)
         self.cue, self.held = self._cue(x), held
         self.action = self.motor.choose(acted.output, learn, self.rng)
+        if self.planning and learn:
+            self.imagination.commit(self.motor.credit(acted.output, self.action))
         self.before = (acted, valued)
         return self.action
 
@@ -131,6 +166,8 @@ class Brain:
                 sensed = np.asarray(obs, dtype=np.float64) if self.categorical else x
                 value, novel = self._value(x), self.novelty(self.foresight.miss(sensed))
             self._reinforce(felt, value, terminal, True, novel)
+            if obs is not None:
+                self._foresee(self.norm(np.asarray(obs, dtype=np.float64)), terminal)
         self.before = None
         self.drives.rest()
         self.foresight.rest()

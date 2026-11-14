@@ -1,0 +1,12 @@
+{"variant": "none", "name": "reroute", "seed": 821, "score": -0.696, "seconds": 430}
+{"variant": "none", "name": "reroute", "seed": 820, "score": -0.144, "seconds": 445}
+{"variant": "d1", "name": "reroute", "seed": 821, "score": -0.382, "seconds": 473}
+{"variant": "d1", "name": "reroute", "seed": 820, "score": -0.286, "seconds": 492}
+{"variant": "d2", "name": "reroute", "seed": 821, "score": -0.409, "seconds": 508}
+{"variant": "d2", "name": "reroute", "seed": 820, "score": -0.138, "seconds": 531}
+{"variant": "d3", "name": "reroute", "seed": 821, "score": -0.556, "seconds": 761}
+{"variant": "d3", "name": "reroute", "seed": 820, "score": -0.23, "seconds": 787}
+{"variant": "none", "name": "maze", "seed": 820, "score": 0.937, "seconds": 357}
+{"variant": "d1", "name": "maze", "seed": 820, "score": 0.942, "seconds": 405}
+{"variant": "d2", "name": "maze", "seed": 820, "score": 0.814, "seconds": 453}
+{"variant": "d3", "name": "maze", "seed": 820, "score": 0.801, "seconds": 714}

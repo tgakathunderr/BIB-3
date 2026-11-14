@@ -1,0 +1,16 @@
+{"variant": "d2", "name": "reroute", "seed": 821, "score": 0.091, "seconds": 579}
+{"variant": "d2", "name": "reroute", "seed": 820, "score": 0.201, "seconds": 604}
+{"variant": "d3", "name": "reroute", "seed": 821, "score": 0.368, "seconds": 745}
+{"variant": "d3", "name": "reroute", "seed": 820, "score": 0.374, "seconds": 775}
+{"variant": "d3strong", "name": "reroute", "seed": 821, "score": 0.045, "seconds": 723}
+{"variant": "d3strong", "name": "reroute", "seed": 820, "score": 0.346, "seconds": 754}
+{"variant": "d3max", "name": "reroute", "seed": 821, "score": 0.194, "seconds": 708}
+{"variant": "d3max", "name": "reroute", "seed": 820, "score": 0.337, "seconds": 740}
+{"variant": "d2", "name": "maze", "seed": 820, "score": 0.939, "seconds": 349}
+{"variant": "d3", "name": "maze", "seed": 820, "score": 0.829, "seconds": 459}
+{"variant": "d3strong", "name": "maze", "seed": 820, "score": 0.897, "seconds": 460}
+{"variant": "d3max", "name": "maze", "seed": 820, "score": 0.899, "seconds": 461}
+{"variant": "d2", "name": "grid", "seed": 820, "score": 0.968, "seconds": 514}
+{"variant": "d3", "name": "grid", "seed": 820, "score": 0.627, "seconds": 892}
+{"variant": "d3strong", "name": "grid", "seed": 820, "score": 0.652, "seconds": 856}
+{"variant": "d3max", "name": "grid", "seed": 820, "score": 0.528, "seconds": 859}

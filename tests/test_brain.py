@@ -10,7 +10,9 @@ from arena.worlds import make_world
 from bib3 import BIB, BrainConfig
 from bib3.basal_ganglia import GangliaConfig, Plasticity, RewardScale, policy
 from bib3.cortex.pc import PredictiveCortex
+from bib3.cerebellum import Cerebellum, CerebellumConfig, Imagined
 from bib3.curiosity import BlindNovelty, Novelty
+from bib3.imagination import Imagination
 from bib3.drives import GAIN, Drives
 from arena.worlds.generated import make_family
 from bib3.forecast import Forecast, ForecastConfig
@@ -547,3 +549,123 @@ def test_an_action_is_likeliest_under_the_output_that_intends_it(kind):
     near, far = np.array([2.0, 0.0, 0.0]), np.array([0.0, 2.0, 0.0])
     action = 0 if kind == "discrete" else near
     assert motor.likelihood(near, action) > motor.likelihood(far, action)
+
+
+def _switches(ticks=3000):
+    """A cerebellum that has lived in a world where each action lights its own lamp."""
+    model, rng = Cerebellum(4, 2, 0, CerebellumConfig()), np.random.default_rng(0)
+    for _ in range(ticks):
+        x, a = rng.normal(size=4), int(rng.integers(2))
+        after = x.copy()
+        after[a] += 2.0
+        model.learn(x, np.eye(2)[a], after, float(a), False)
+    return model
+
+
+def test_the_cerebellum_learns_what_each_action_leads_to():
+    model, x = _switches(), np.zeros(4)
+    for a in range(2):
+        ahead = model.imagine(x, np.eye(2)[a])
+        assert ahead.senses.argmax() == a
+        assert abs(ahead.reward - a) < 0.3
+
+
+def test_the_cerebellum_is_not_trusted_until_it_guesses_well():
+    assert _switches(0).trust == 0
+    assert _switches().trust > 0.5
+
+
+class _Told:
+    """Stands in for a cerebellum: the first action is rewarded, and trust is as given."""
+
+    def __init__(self, trust=1.0):
+        self.trust = trust
+
+    def imagine(self, x, command):
+        return Imagined(x, float(command[0]), 0.0)
+
+
+def _imagining(model, depth=2, proven=True):
+    mind = Imagination(model, lambda x: 0.0, lambda x, out: out, motor_for("discrete"),
+                       0.99, depth, 0)
+    if proven:  # dopamine has borne its advice out
+        mind.lean(np.zeros(3), np.zeros(3))
+        mind.commit(np.array([1.0, 0.0, 0.0]))
+        mind.check(mind.promised)
+    return mind
+
+
+def test_imagination_leans_towards_the_action_expected_to_pay():
+    lean = _imagining(_Told()).lean(np.zeros(3), np.zeros(3))
+    assert lean.argmax() == 0 and lean[1] < 0
+
+
+def test_imagination_stays_silent_about_a_model_it_cannot_trust():
+    assert not _imagining(_Told(trust=0.0)).lean(np.zeros(3), np.zeros(3)).any()
+
+
+class _Hidden(_Told):
+    """Reward waits only behind the second action, and only once the first has been taken."""
+
+    def imagine(self, x, command):
+        after = x.copy()
+        after[0] += command[0]
+        return Imagined(after, float(x[0] > 0 and command[1] > 0), 0.0)
+
+
+def test_imagination_looks_further_than_one_action_ahead():
+    assert not _imagining(_Hidden(), depth=1).lean(np.zeros(2), np.zeros(2)).any()
+    assert _imagining(_Hidden(), depth=2).lean(np.zeros(2), np.zeros(2)).argmax() == 0
+
+
+def test_a_movement_leans_towards_the_better_of_the_movements_tried():
+    motor, out = motor_for("continuous"), np.zeros(2)
+    options = [np.array([1.0, 0.0]), np.array([-1.0, 0.0])]
+    assert motor.lean(out, options, np.array([1.0, 0.0]))[0] > 0
+
+
+def test_the_cerebellum_learns_only_while_the_brain_learns():
+    world = make_world("cartpole", 0, "train")
+    learning, watching = _brain(world), _brain(world)
+    run_episode(world, learning, learn=True)
+    run_episode(world, watching, learn=False)
+    assert learning.cerebellum.ticks > 0 and watching.cerebellum.ticks == 0
+
+
+def test_a_foresight_lesion_imagines_nothing():
+    world = make_world("cartpole", 0, "train")
+    brain = _brain(world, BrainConfig(foresight=0.0))
+    run_episode(world, brain, learn=True)
+    assert brain.cerebellum.ticks == 0
+
+
+def test_rehearsal_teaches_the_cerebellum_more_from_the_same_experience():
+    def missed(rehearsals):
+        model = Cerebellum(4, 2, 0, CerebellumConfig(rehearsals=rehearsals))
+        rng = np.random.default_rng(0)
+        for _ in range(300):
+            x, a = rng.normal(size=4), int(rng.integers(2))
+            after = x.copy()
+            after[a] += 2.0
+            model.learn(x, np.eye(2)[a], after, float(a), False)
+        return sum(abs(model.imagine(np.zeros(4), np.eye(2)[a]).senses[a] - 2.0) for a in range(2))
+    assert missed(4) < missed(0)
+
+
+def test_reward_is_judged_from_where_an_action_leads():
+    model = _switches()
+    lit = model.judge.sweep(np.concatenate([np.zeros(4), [0.0, 2.0, 0.0, 0.0]])).output[0]
+    dark = model.judge.sweep(np.concatenate([np.zeros(4), [2.0, 0.0, 0.0, 0.0]])).output[0]
+    assert lit > dark + 0.5
+
+
+def test_imagination_stays_silent_until_dopamine_has_borne_it_out():
+    assert not _imagining(_Told(), proven=False).lean(np.zeros(3), np.zeros(3)).any()
+
+
+def test_imagination_loses_its_say_when_dopamine_keeps_proving_it_wrong():
+    mind = _imagining(_Told())
+    for _ in range(3000):
+        mind.commit(np.array([1.0, 0.0, 0.0]))
+        mind.check(-mind.promised)
+    assert mind.skill == 0
