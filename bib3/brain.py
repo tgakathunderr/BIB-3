@@ -144,8 +144,17 @@ class Brain:
         did = motor.size if motor.kind == "continuous" else 1
         return nerves.size + 1 + cfg.held.width + did + 4
 
-    def act(self, obs: np.ndarray, reward: float, learn: bool) -> Move:
+    def tick(self, obs: Optional[np.ndarray], reward: float = 0.0, learn: bool = True,
+             pause: bool = False, final: bool = False) -> Optional[Move]:
+        """One moment of life: sense, feel, learn from the last moment, choose.
+
+        Life is one stream of these and needs nothing else. ``pause`` says that what is
+        sensed next will not follow from this, and ``final`` that nothing more was to come
+        of it; either closes the thought in flight, and then there is nothing to choose."""
         felt = reward + self.drives.feel(obs)
+        if pause or final:
+            self._close(obs, felt, final, learn)
+            return None
         x = self._scaled(obs, learn)
         sensed = np.asarray(obs, dtype=np.float64) if self.categorical else x
         held = self.working.sense(sensed)
@@ -164,22 +173,30 @@ class Brain:
         self.before = (acted, valued)
         return self.action
 
-    def end(self, obs: Optional[np.ndarray], reward: float, terminal: bool, learn: bool) -> None:
-        felt = reward + self.drives.feel(obs)
+    def _close(self, obs: Optional[np.ndarray], felt: float, final: bool, learn: bool) -> None:
+        """The last moment before a pause is learned from, and the brain rests."""
         if learn and self.before is not None:
             value, novel = 0.0, 0.0
-            if obs is not None and not terminal:
+            if obs is not None and not final:
                 x = self._scaled(obs, learn)
                 sensed = np.asarray(obs, dtype=np.float64) if self.categorical else x
                 value, novel = self._value(x), self.novelty(self.foresight.miss(sensed))
-            self._reinforce(felt, value, terminal, True, novel)
+            self._reinforce(felt, value, final, True, novel)
             if obs is not None:
-                self._foresee(self.norm(np.asarray(obs, dtype=np.float64)), terminal)
+                self._foresee(self.norm(np.asarray(obs, dtype=np.float64)), final)
         self.before = None
         self.drives.rest()
         self.foresight.rest()
         if learn and self.cfg.sleep and self.awake >= self.cfg.sleep:
             self.sleep()
+
+    def act(self, obs: np.ndarray, reward: float, learn: bool) -> Move:
+        """A tick in which life goes on."""
+        return self.tick(obs, reward, learn)
+
+    def end(self, obs: Optional[np.ndarray], reward: float, terminal: bool, learn: bool) -> None:
+        """A tick at which a stretch of life stops."""
+        self.tick(obs, reward, learn, pause=True, final=terminal)
 
     def _moment(self, terminal: bool, over: bool) -> np.ndarray:
         """Everything needed to live the last moment again."""

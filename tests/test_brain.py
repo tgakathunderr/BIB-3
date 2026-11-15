@@ -722,3 +722,45 @@ def test_a_brain_whose_life_never_pauses_still_sleeps_in_the_end():
             obs = world.reset()
 
     assert brain.slept >= 1 and brain.awake < 40
+
+
+def _told(brain, world, steps):
+    """Live through the arena's two calls, and return what the brain did."""
+    did, obs, reward = [], world.reset(), 0.0
+    for _ in range(steps):
+        did.append(brain.act(obs, reward, learn=True))
+        obs, reward, terminal, over = world.step(did[-1])
+        if terminal or over:
+            brain.end(obs, reward, terminal, learn=True)
+            obs, reward = world.reset(), 0.0
+    return np.array(did)
+
+
+def _ticked(brain, world, steps):
+    """Live the same life through the one tick."""
+    did, obs, reward = [], world.reset(), 0.0
+    for _ in range(steps):
+        did.append(brain.tick(obs, reward))
+        obs, reward, terminal, over = world.step(did[-1])
+        if terminal or over:
+            assert brain.tick(obs, reward, pause=True, final=terminal) is None
+            obs, reward = world.reset(), 0.0
+    return np.array(did)
+
+
+@pytest.mark.parametrize("family", ["grid", "reach"])
+def test_a_life_of_ticks_is_the_same_life_as_one_of_episodes(family):
+    one, other = make_family(family, 820, "train"), make_family(family, 820, "train")
+    cfg = BrainConfig(sleep=40, dreams=10)
+    assert np.array_equal(_told(_brain(one, cfg), one, 150), _ticked(_brain(other, cfg), other, 150))
+
+
+def test_a_pause_closes_the_thought_in_flight():
+    world = make_family("grid", 820, "train")
+    brain = _brain(world)
+    brain.tick(world.reset())
+    assert brain.before is not None
+
+    brain.tick(None, pause=True)
+
+    assert brain.before is None
