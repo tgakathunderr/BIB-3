@@ -153,6 +153,25 @@ class PredictiveCortex:
         reading = np.concatenate([rates[-1], aside])
         return Activity(rates, drives, weights[-1] @ reading + biases[-1], reading)
 
+    def _rates(self, values: np.ndarray) -> np.ndarray:
+        """``_rate`` for many moments at once, one per row."""
+        centred = values - values.mean(axis=1, keepdims=True)
+        normed = centred / np.sqrt(centred.var(axis=1, keepdims=True) + self.NORM_EPS)
+        return np.where(normed > 0, normed, self.LEAK * normed)
+
+    def finish(self, drives: np.ndarray) -> np.ndarray:
+        """Outputs for many moments at once, given each one's drive to the first layer.
+        The same sweep as ``sweep``, without the record that learning needs."""
+        weights, biases = self.weights, self.biases
+        stream = self._rates(drives)
+        for w, b in zip(weights[1:-1], biases[1:-1]):
+            stream = stream + self.gain * self._rates(stream @ w.T + b)
+        return stream @ weights[-1][:, :stream.shape[1]].T + biases[-1]
+
+    def many(self, xs: np.ndarray) -> np.ndarray:
+        """Outputs for many inputs at once, one per row."""
+        return self.finish(xs @ self.weights[0].T + self.biases[0])
+
     def _errors(self, activity: Activity, signal: np.ndarray) -> List[np.ndarray]:
         """Each layer's error for a pattern of output nudges, carried down by
         the feedback synapses alone."""

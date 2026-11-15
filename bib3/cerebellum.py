@@ -86,6 +86,23 @@ class Cerebellum:
         reward, ending = self.judge.sweep(np.concatenate([x, change])).output
         return Imagined(x + change, float(reward), float(np.clip(ending, 0.0, 1.0)))
 
+    def fan(self, xs: np.ndarray, commands: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Imagine many actions from many scenes in one go. ``xs`` holds one scene per row
+        and ``commands`` the commands to try from each, as (scene, option, command).
+        Returns the senses, reward and ending expected of every option."""
+        n, m = self.size, self.command
+        scenes, tried = commands.shape[:2]
+        entry, bias = self.cortex.weights[0], self.cortex.biases[0]
+        seen = xs @ entry[:, :n].T  # what every action sees of each scene
+        gated = np.stack([xs @ entry[:, n + m + j * n:n + m + (j + 1) * n].T for j in range(m)])
+        drives = (seen[:, None, :] + commands @ entry[:, n:n + m].T
+                  + np.einsum("bkj,jbh->bkh", commands, gated) + bias)
+        change = self.cortex.finish(drives.reshape(scenes * tried, -1))
+        before = np.repeat(xs, tried, axis=0)
+        outcome = self.judge.many(np.hstack([before, change]))
+        return ((before + change).reshape(scenes, tried, n), outcome[:, 0].reshape(scenes, tried),
+                np.clip(outcome[:, 1], 0.0, 1.0).reshape(scenes, tried))
+
     def _step(self, reading: np.ndarray) -> float:
         """The step is shared out over the neurons that are firing, so a wide layer is as
         steady as a narrow one."""

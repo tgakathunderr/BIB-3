@@ -581,6 +581,11 @@ class _Told:
     def __init__(self, trust=1.0):
         self.trust = trust
 
+    def fan(self, xs, commands):
+        got = [[self.imagine(x, c) for c in tried] for x, tried in zip(xs, commands)]
+        return tuple(np.array([[pick(g) for g in row] for row in got])
+                     for pick in (lambda g: g.senses, lambda g: g.reward, lambda g: g.ending))
+
     def imagine(self, x, command):
         return Imagined(x, float(command[0]), 0.0)
 
@@ -687,3 +692,20 @@ def test_imagination_prefers_a_reward_sooner_when_it_is_unsure_of_its_model():
     unsure = _imagining(_Patient(trust=0.5)).lean(np.zeros(2), np.zeros(2))
     assert sure.argmax() == 0  # worth waiting for when the future is certain
     assert unsure.argmax() == 1
+
+
+def test_imagining_many_actions_at_once_matches_imagining_each_alone():
+    model, rng = _switches(200), np.random.default_rng(1)
+    xs, commands = rng.normal(size=(3, 4)), rng.normal(size=(3, 2, 2))
+    senses, reward, ending = model.fan(xs, commands)
+    for b in range(3):
+        for k in range(2):
+            alone = model.imagine(xs[b], commands[b, k])
+            assert np.allclose(senses[b, k], alone.senses)
+            assert np.isclose(reward[b, k], alone.reward) and np.isclose(ending[b, k], alone.ending)
+
+
+def test_a_cortex_answers_many_inputs_as_it_answers_each_alone():
+    cortex = PredictiveCortex(5, (8, 8), 3, np.random.default_rng(0))
+    xs = np.random.default_rng(1).normal(size=(4, 5))
+    assert np.allclose(cortex.many(xs), [cortex.sweep(x).output for x in xs])

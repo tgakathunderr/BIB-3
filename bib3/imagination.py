@@ -41,21 +41,26 @@ class Imagination:
 
     def _worth(self, x: np.ndarray, output: np.ndarray,
                depth: int) -> Tuple[List[Move], np.ndarray]:
-        """Each action open from here, and what taking it is expected to be worth."""
-        options = self.motor.options(output, self.rng)
-        worth = np.zeros(len(options))
-        for i, action in enumerate(options):
-            ahead = self.model.imagine(x, self.motor.command(output, action))
-            later = self._later(ahead.senses, output, depth - 1)
+        """Each action open from here, and what taking it is expected to be worth. The
+        whole tree of imagined futures is grown a level at a time, then read back."""
+        scenes, wants, levels = x[None, :], [output], []
+        for _ in range(depth):
+            options = [self.motor.options(want, self.rng) for want in wants]
+            commands = np.array([[self.motor.command(want, action) for action in open_]
+                                 for want, open_ in zip(wants, options)])
+            senses, reward, ending = self.model.fan(scenes, commands)
+            levels.append((options, reward, ending))
+            scenes = senses.reshape(-1, senses.shape[-1])
+            wants = [self.intent(scene, want) for scene, want in
+                     zip(scenes, [w for w, open_ in zip(wants, options) for _ in open_])]
+        later = np.array([self.beyond * self.value(scene) for scene in scenes]) if self.beyond             else np.zeros(len(scenes))
+        for options, reward, ending in reversed(levels):
             # Each imagined step is a guess built on a guess, so what lies further off
             # counts for less: a reward within reach now beats the same reward later.
-            worth[i] = ahead.reward + self.gamma * self.model.trust * (1.0 - ahead.ending) * later
-        return options, worth
-
-    def _later(self, x: np.ndarray, output: np.ndarray, depth: int) -> float:
-        if depth <= 0:
-            return self.beyond * self.value(x) if self.beyond else 0.0
-        return float(self._worth(x, self.intent(x, output), depth)[1].max())
+            worth = reward + self.gamma * self.model.trust * (1.0 - ending) * later.reshape(
+                reward.shape)
+            later = worth.max(axis=1)
+        return options[0], worth[0]
 
     def lean(self, x: np.ndarray, output: np.ndarray) -> np.ndarray:
         """How imagination would shift what the cortex wants, in the cortex's own terms."""
