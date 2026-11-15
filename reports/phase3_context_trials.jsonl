@@ -1,0 +1,6 @@
+{"variant": "none", "name": "nesting", "seed": 820, "score": 0.524, "seconds": 1030}
+{"variant": "none", "name": "nesting", "seed": 821, "score": 0.565, "seconds": 1032}
+{"variant": "none", "name": "nesting", "seed": 822, "score": 0.52, "seconds": 1032}
+{"variant": "ctx", "name": "nesting", "seed": 820, "score": 0.578, "seconds": 1043}
+{"variant": "ctx", "name": "nesting", "seed": 821, "score": 0.627, "seconds": 919}
+{"variant": "ctx", "name": "nesting", "seed": 822, "score": 0.56, "seconds": 920}

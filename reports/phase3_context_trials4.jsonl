@@ -1,0 +1,4 @@
+{"variant": "sym", "name": "grid", "seed": 821, "score": 0.956, "seconds": 916}
+{"variant": "sym", "name": "reroute", "seed": 821, "score": 0.504, "seconds": 923}
+{"variant": "sym", "name": "nesting", "seed": 820, "score": 0.691, "seconds": 1094}
+{"variant": "sym", "name": "pong", "seed": 905, "score": 11.533, "seconds": 6010}

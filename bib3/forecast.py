@@ -19,6 +19,7 @@ from typing import Optional, Tuple
 import numpy as np
 
 from bib3.basal_ganglia import FORGETTING, policy
+from bib3.context import Bound, Context, ContextConfig
 from bib3.cortex.pc import Activity, Core, PredictiveCortex
 from bib3.hippocampus import Hippocampus, HippocampusConfig
 
@@ -32,6 +33,7 @@ class ForecastConfig:
     settling: float = 50_000.0  # age at which the step has halved
     episodes: HippocampusConfig = field(default_factory=HippocampusConfig)
     spans: Tuple[int, ...] = (1, 2, 4, 8, 16)  # how far back each memory looks to recognise a moment
+    context: ContextConfig = field(default_factory=ContextConfig)
 
 
 class Forecast:
@@ -44,11 +46,19 @@ class Forecast:
         rng = np.random.default_rng(seed + SEED_OFFSET)
         # Each memory answers twice (recent and lasting): what it recalls and how familiar.
         recalled = len(cfg.spans) * 2 * (size + 1)
+        # What was last expected in this context and how familiar it feels reach the output
+        # directly, with a copy for each symbol, so that what is recalled can mean different
+        # things after different inputs. Only streams of symbols have a context so far:
+        # with real senses it only added noise.
+        self.placed = categorical and cfg.context.width > 0
+        returned = size + 1 + size * size if self.placed else 0
         self.cortex = PredictiveCortex(size * memory + held + recalled, cfg.hidden, size, rng,
-                                       core=core)
+                                       core=core, aside=returned)
         # A short look back is often matched but vague; a long one is rarely matched but exact.
         self.episodes = [Hippocampus(size * span, size, seed + i, cfg.episodes)
                          for i, span in enumerate(cfg.spans)]
+        self.context = Context(size, seed, cfg.context)
+        self.bound = Bound(size, cfg.context)
         self.seen = size * memory  # how much of the past the cortex itself is shown
         self.past = np.zeros(size * max(memory, *cfg.spans))
         self.ticks = 0  # the forecast's age; an episode ending does not reset it
@@ -81,7 +91,17 @@ class Forecast:
         self.past = np.concatenate([x, self.past[:-self.size]])
         remembered = [memory.recall(self.past[:self.size * span])
                       for span, memory in zip(self.cfg.spans, self.episodes)]
-        self.guess = self.cortex.sweep(np.concatenate([self.window, held, *remembered]))
+        self.guess = self.cortex.sweep(np.concatenate([self.window, held, *remembered]),
+                                       self._returned(x, learn))
+        if self.placed:
+            self.bound.bind(self.context.place, self.guess.output - self.guess.output.mean())
+
+    def _returned(self, x: np.ndarray, learn: bool) -> np.ndarray:
+        """What was last expected in the context this input leads to."""
+        if not self.placed:
+            return np.zeros(0)
+        returned, familiar = self.bound.recall(self.context.sense(x, learn))
+        return np.concatenate([returned, [familiar], np.outer(x, returned).ravel()])
 
     @property
     def window(self) -> np.ndarray:

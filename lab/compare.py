@@ -22,6 +22,7 @@ from arena.loop import train
 from arena.runner import BUDGETS, REPORTS
 from arena.worlds import make_world
 from bib3 import BIB, BrainConfig
+from bib3.context import ContextConfig
 from bib3.forecast import ForecastConfig
 from bib3.hippocampus import HippocampusConfig
 from bib3.memory import MemoryConfig
@@ -32,7 +33,8 @@ JOBS = 4  # each brain can hold a large memory, so runs are limited by RAM
 def config(c: dict) -> BrainConfig:
     episodes = HippocampusConfig(**{k: c[k] for k in ("slots", "code", "recent", "sharpness", "rivals")
                                     if k in c})
-    forecast = ForecastConfig(episodes=episodes, **({"hidden": tuple(c["h"])} if "h" in c else {}),
+    forecast = ForecastConfig(episodes=episodes, context=ContextConfig(**c.get("context", {})),
+                              **({"hidden": tuple(c["h"])} if "h" in c else {}),
                               **({"spans": tuple(c["spans"])} if "spans" in c else {}),
                               **{k: c[k] for k in ("rate", "settling") if k in c})
     extra = {"hidden": tuple(c["hidden"])} if "hidden" in c else {}
