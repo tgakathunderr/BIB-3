@@ -709,3 +709,16 @@ def test_a_cortex_answers_many_inputs_as_it_answers_each_alone():
     cortex = PredictiveCortex(5, (8, 8), 3, np.random.default_rng(0))
     xs = np.random.default_rng(1).normal(size=(4, 5))
     assert np.allclose(cortex.many(xs), [cortex.sweep(x).output for x in xs])
+
+
+def test_a_brain_whose_life_never_pauses_still_sleeps_in_the_end():
+    world = make_family("grid", 820, "train")
+    brain = _brain(world, BrainConfig(sleep=20, dreams=5))
+    obs, reward = world.reset(), 0.0
+
+    for tick in range(60):  # one unbroken stream: the brain is never told anything ended
+        obs, reward, terminal, over = world.step(brain.act(obs, reward, learn=True))
+        if terminal or over:
+            obs = world.reset()
+
+    assert brain.slept >= 1 and brain.awake < 40

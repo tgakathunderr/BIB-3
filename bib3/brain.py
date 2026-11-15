@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from typing import Optional, Tuple
+from pathlib import Path
+from typing import Optional, Tuple, Union
 
 import numpy as np
 
+from bib3 import lasting
 from bib3.basal_ganglia import BasalGanglia, GangliaConfig
 from bib3.cerebellum import Cerebellum, CerebellumConfig
 from bib3.cortex.pc import Activity, Core, PredictiveCortex
@@ -20,6 +22,7 @@ from bib3.socket import SensoryNorm
 
 
 LESSON_SEED = 17
+OVERDUE = 2  # times its usual waking span a brain goes on before sleeping without a pause
 DREAM_SEED = 29
 IMAGINING_SEED = 41
 
@@ -151,6 +154,8 @@ class Brain:
         if learn and self.before is not None:
             self._reinforce(felt, self._value(x), False, False, novel)
             self._foresee(x, False)
+            if self.cfg.sleep and self.awake >= OVERDUE * self.cfg.sleep:
+                self.sleep()  # no pause has come for a long time, so it sleeps where it is
         acted, valued = self._plan(x, self._intend(x, held), learn), self.critic.sweep(x, held)
         self.cue, self.held = self._cue(x), held
         self.action = self.motor.choose(acted.output, learn, self.rng)
@@ -216,6 +221,15 @@ class Brain:
                 self.lessons.rewrite(slot, kinship * dopamine * credit)
         self.awake = 0
         self.slept += 1
+
+    def save(self, path: Union[str, Path]) -> None:
+        """Write everything this brain has become to one file."""
+        lasting.save(self, path)
+
+    def load(self, path: Union[str, Path]) -> None:
+        """Become the brain that was saved. It must have been grown for the same body."""
+        lasting.load(self, path)
+        self.before = None  # the moment in flight when it was saved is gone
 
     def predict(self) -> np.ndarray:
         guess = self.foresight.expected()
