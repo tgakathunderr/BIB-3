@@ -1,0 +1,16 @@
+{"variant": "own", "name": "grid", "seed": 821, "score": 0.91, "seconds": 513}
+{"variant": "own", "name": "reroute", "seed": 821, "score": 0.718, "seconds": 525}
+{"variant": "own", "name": "chain", "seed": 820, "score": 0.777, "seconds": 615}
+{"variant": "own", "name": "pong", "seed": 905, "score": 10.833, "seconds": 2380}
+{"variant": "own", "name": "reach", "seed": 820, "score": 0.971, "seconds": 126}
+{"variant": "told", "name": "reach", "seed": 820, "score": 0.971, "seconds": 130}
+{"variant": "told", "name": "maze", "seed": 820, "score": 0.991, "seconds": 390}
+{"variant": "own", "name": "maze", "seed": 820, "score": 0.983, "seconds": 391}
+{"variant": "told", "name": "reflex", "seed": 820, "score": 0.733, "seconds": 139}
+{"variant": "own", "name": "reflex", "seed": 820, "score": 0.733, "seconds": 140}
+{"variant": "told", "name": "shifting", "seed": 820, "score": 0.733, "seconds": 139}
+{"variant": "own", "name": "shifting", "seed": 820, "score": 0.733, "seconds": 137}
+{"variant": "told", "name": "compose", "seed": 820, "score": 1.0, "seconds": 224}
+{"variant": "own", "name": "compose", "seed": 820, "score": 1.0, "seconds": 222}
+{"variant": "own", "name": "survival", "seed": 900, "score": 132.667, "seconds": 3771}
+{"variant": "told", "name": "survival", "seed": 900, "score": 167.667, "seconds": 3896}

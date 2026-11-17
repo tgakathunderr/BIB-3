@@ -12,7 +12,7 @@ from bib3.basal_ganglia import BasalGanglia, GangliaConfig
 from bib3.cerebellum import Cerebellum, CerebellumConfig
 from bib3.cortex.pc import Activity, Core, PredictiveCortex
 from bib3.curiosity import BlindNovelty, Novelty
-from bib3.drives import Drives
+from bib3.drives import Drives, Vitality
 from bib3.forecast import Forecast, ForecastConfig
 from bib3.hippocampus import Hippocampus
 from bib3.imagination import Imagination
@@ -43,6 +43,9 @@ class BrainConfig:
     depth: int = 3  # actions imagined ahead
     beyond: float = 0.0  # weight of the critic's value past the last imagined step; the far view is the cortex's
     cerebellum: CerebellumConfig = field(default_factory=CerebellumConfig)
+    vitals: bool = True  # heed the senses a body marks as its own state; lesion: False
+    will: float = 0.0  # what each further moment of life is worth in itself
+    vitality: float = 0.0  # how fast the sense of life left is learned; lesion: 0
 
 
 class Brain:
@@ -52,7 +55,8 @@ class Brain:
                  cores: Optional[Tuple[Core, Core, Core]] = None) -> None:
         self.rng = np.random.default_rng(seed)
         self.norm = SensoryNorm(nerves.size)
-        self.drives = Drives(nerves.intero)
+        self.drives = Drives(nerves.intero if cfg.vitals else 0)
+        self.vitality = Vitality(nerves.size, cfg.will, cfg.ganglia.gamma, cfg.vitality)
         # A frozen cortex could never grow input wiring, so that lesion keeps random wiring.
         empty = not cfg.ganglia.frozen_cortex
         acting, valuing, guessing = cores or (None, None, None)
@@ -151,7 +155,7 @@ class Brain:
         Life is one stream of these and needs nothing else. ``pause`` says that what is
         sensed next will not follow from this, and ``final`` that nothing more was to come
         of it; either closes the thought in flight, and then there is nothing to choose."""
-        felt = reward + self.drives.feel(obs)
+        felt = reward + self.drives.feel(obs) + self._alive(obs, final, learn)
         if pause or final:
             self._close(obs, felt, final, learn)
             return None
@@ -173,6 +177,13 @@ class Brain:
         self.before = (acted, valued)
         return self.action
 
+    def _alive(self, obs: Optional[np.ndarray], final: bool, learn: bool) -> float:
+        """What being alive, and likely to stay so, is worth at this moment."""
+        if self.categorical or not self.cfg.will:
+            return 0.0 if final else self.cfg.will
+        x = None if obs is None else self.norm(np.asarray(obs, dtype=np.float64))
+        return self.vitality.feel(x, final, learn)
+
     def _close(self, obs: Optional[np.ndarray], felt: float, final: bool, learn: bool) -> None:
         """The last moment before a pause is learned from, and the brain rests."""
         if learn and self.before is not None:
@@ -186,6 +197,7 @@ class Brain:
                 self._foresee(self.norm(np.asarray(obs, dtype=np.float64)), final)
         self.before = None
         self.drives.rest()
+        self.vitality.rest()
         self.foresight.rest()
         if learn and self.cfg.sleep and self.awake >= self.cfg.sleep:
             self.sleep()

@@ -33,3 +33,46 @@ class Drives:
 
     def rest(self) -> None:
         self.last = None
+
+
+LINGER = 0.8  # how long a moment stays answerable for what life became after it
+
+
+class Vitality:
+    """A fast sense of how much life is left, worked out from the senses alone.
+
+    Each further moment of life is worth a little in itself. Nothing says which
+    senses are the body's own: a simple reading of all of them learns, moment by
+    moment, how much life usually follows from here. What is felt is the surprise
+    in that reading, so being restored feels good at once and the approach of the
+    end feels bad long before it comes."""
+
+    def __init__(self, size: int, will: float, gamma: float, rate: float) -> None:
+        self.will, self.gamma, self.rate = will, gamma, rate
+        self.reading = np.zeros(size + 1)
+        self.trace = np.zeros(size + 1)
+        self.left: Optional[float] = None  # life expected at the last moment
+
+    def feel(self, x: Optional[np.ndarray], final: bool, learn: bool) -> float:
+        """What this moment adds to how the brain feels. ``x`` is what is sensed now."""
+        if not self.will or (x is None and not final):
+            self.rest()
+            return 0.0
+        cue = None if final else np.append(x, 1.0)
+        left = 0.0 if final else float(self.reading @ cue)
+        if self.left is None or not self.rate:
+            felt = 0.0 if final else self.will
+        else:
+            felt = (0.0 if final else self.will) + self.gamma * left - self.left
+            if learn:
+                self.reading += self.rate * felt * self.trace / (1.0 + self.trace @ self.trace)
+        if final:
+            self.rest()
+        else:
+            self.trace = self.gamma * LINGER * self.trace + cue
+            self.left = left
+        return felt
+
+    def rest(self) -> None:
+        self.trace[:] = 0.0
+        self.left = None
