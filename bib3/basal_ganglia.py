@@ -70,6 +70,16 @@ class RewardScale:
 FORGETTING = 0.01  # how fast synapses fade, relative to each step
 
 
+def _change(step: float, dopamine: float, trace: np.ndarray, correction: float,
+            tag: np.ndarray) -> np.ndarray:
+    """step * (dopamine * trace + correction * tag), worked out in place."""
+    change = dopamine * trace
+    if correction:
+        change += correction * tag
+    change *= step
+    return change
+
+
 class Plasticity:
     """Eligibility traces and bounded dopamine-gated updates for one pathway."""
 
@@ -100,8 +110,9 @@ class Plasticity:
         """Dopamine acts on the fading traces; ``correction`` acts on this
         tick's tags alone."""
         tags = self._plastic(self.cortex.tags(activity, signal))
-        self.w_traces = [self.fade * t + g for t, g in zip(self.w_traces, tags.weights)]
-        self.b_traces = [self.fade * t + g for t, g in zip(self.b_traces, tags.biases)]
+        for trace, tag in zip(self.w_traces + self.b_traces, tags.weights + tags.biases):
+            trace *= self.fade
+            trace += tag
         spread = sum(float(np.abs(t).sum()) for t in self.w_traces + self.b_traces)
         surprise = max(abs(dopamine) + abs(correction), 1.0)
         step = self.rate / max(self.rate * self.caution * surprise * spread, 1.0)
@@ -109,9 +120,9 @@ class Plasticity:
         self.cortex.core.ticks += 1
         steps = self._layer_steps(step)
         self.cortex.adjust(
-            [s * (dopamine * t + correction * g)
+            [_change(s, dopamine, t, correction, g)
              for t, g, s in zip(self.w_traces, tags.weights, steps)],
-            [s * (dopamine * t + correction * g)
+            [_change(s, dopamine, t, correction, g)
              for t, g, s in zip(self.b_traces, tags.biases, steps)],
             self._forgetting(steps, min(abs(dopamine) + abs(correction), 1.0)))
 
