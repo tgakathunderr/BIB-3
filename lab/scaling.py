@@ -31,7 +31,7 @@ from arena.worlds.text import EVAL_FRACTION, load_corpus  # noqa: E402
 from bib3.basal_ganglia import FORGETTING  # noqa: E402
 from bib3.cortex.pc import PredictiveCortex  # noqa: E402
 
-MEMORY = 4  # characters seen at once
+MEMORY = 4  # characters seen at once, unless a run asks for more
 RATE, SETTLING = 0.003, 50_000.0
 TEST = 20_000  # held-out characters in the final score
 GLANCE = 4_000  # held-out characters at each point on the curve
@@ -103,21 +103,22 @@ def learn(c: PredictiveCortex, x: np.ndarray, y: np.ndarray, step: float, exact:
              [shrink] * len(errors))
 
 
-def window(ids: np.ndarray, at: np.ndarray, vocab: int) -> np.ndarray:
-    x = np.zeros((len(at), vocab * MEMORY))
-    for j in range(MEMORY):
+def window(ids: np.ndarray, at: np.ndarray, vocab: int, memory: int) -> np.ndarray:
+    x = np.zeros((len(at), vocab * memory))
+    for j in range(memory):
         x[np.arange(len(at)), j * vocab + ids[at - j]] = 1.0
     return x
 
 
-def bits(c: PredictiveCortex, ids: np.ndarray, cut: int, vocab: int, n: int) -> float:
-    at = np.arange(cut + MEMORY, cut + MEMORY + n)
-    p = soft(forward(c, window(ids, at, vocab))[2])
+def bits(c: PredictiveCortex, ids: np.ndarray, cut: int, vocab: int, n: int,
+         memory: int) -> float:
+    at = np.arange(cut + memory, cut + memory + n)
+    p = soft(forward(c, window(ids, at, vocab, memory))[2])
     return float(np.mean(-np.log2(np.maximum(p[np.arange(n), ids[at + 1]], 1e-12))))
 
 
-def run(rule: str, width: int, depth: int, seed: int, chars: int,
-        batch: int) -> Tuple[float, List[float], float]:
+def run(rule: str, width: int, depth: int, seed: int, chars: int, batch: int,
+        memory: int = MEMORY) -> Tuple[float, List[float], float]:
     """``rule`` is "bp", "brain", or "brain/<mirror>" or "brain/<mirror>/matched"."""
     parts = rule.split("/")
     PredictiveCortex.MIRROR = float(parts[1]) if len(parts) > 1 else BORN_MIRROR
@@ -125,34 +126,36 @@ def run(rule: str, width: int, depth: int, seed: int, chars: int,
     ids, vocab = load_corpus()
     cut = int(len(ids) * (1 - EVAL_FRACTION))
     rng = np.random.default_rng(seed)
-    c = PredictiveCortex(vocab * MEMORY, (width,) * depth, vocab, rng)
-    at = rng.integers(MEMORY, cut - 2, size=batch)
+    c = PredictiveCortex(vocab * memory, (width,) * depth, vocab, rng)
+    at = rng.integers(memory, cut - 2, size=batch)
     eye = np.eye(vocab)
     seen, curve, mark = 0, [], chars // POINTS
     while seen < chars:
-        learn(c, window(ids, at, vocab), eye[ids[at + 1]], RATE / (1.0 + seen / SETTLING),
+        learn(c, window(ids, at, vocab, memory), eye[ids[at + 1]], RATE / (1.0 + seen / SETTLING),
               rule == "bp", matched)
         seen += batch
         at = at + 1
         spent = at >= cut - 2
-        at[spent] = rng.integers(MEMORY, cut - 2, size=int(spent.sum()))
+        at[spent] = rng.integers(memory, cut - 2, size=int(spent.sum()))
         if seen >= mark * (len(curve) + 1):
-            curve.append(round(bits(c, ids, cut, vocab, GLANCE), 3))
-    return bits(c, ids, cut, vocab, TEST), curve, alignment(c)
+            curve.append(round(bits(c, ids, cut, vocab, GLANCE, memory), 3))
+    return bits(c, ids, cut, vocab, TEST, memory), curve, alignment(c)
 
 
-def one(rule: str, width: int, depth: int, seed: int, chars: int, batch: int) -> dict:
+def one(rule: str, width: int, depth: int, seed: int, chars: int, batch: int,
+        memory: int = MEMORY) -> dict:
     t0 = time.time()
-    score, curve, aligned = run(rule, width, depth, seed, chars, batch)
+    score, curve, aligned = run(rule, width, depth, seed, chars, batch, memory)
     return {"rule": rule, "width": width, "depth": depth, "seed": seed, "chars": chars,
-            "batch": batch, "bits": round(score, 4), "curve": curve, "alignment": aligned,
+            "batch": batch, "memory": memory, "bits": round(score, 4), "curve": curve, "alignment": aligned,
             "seconds": int(time.time() - t0)}
 
 
 def plan(widths: Sequence[int], depths: Sequence[int], seeds: Sequence[int], chars: int,
-         batch: int, rules: Sequence[str] = ("brain", "bp")) -> List[tuple]:
+         batch: int, rules: Sequence[str] = ("brain", "bp"),
+         memory: int = MEMORY) -> List[tuple]:
     """Widest and deepest first, so the slowest jobs do not finish last."""
-    return [(r, w, d, s, chars, batch) for w in sorted(widths, reverse=True)
+    return [(r, w, d, s, chars, batch, memory) for w in sorted(widths, reverse=True)
             for d in sorted(depths, reverse=True) for s in seeds for r in rules]
 
 
@@ -164,10 +167,11 @@ def main() -> None:
     parser.add_argument("--seeds", type=int, nargs="*", default=[910, 911])
     parser.add_argument("--batch", type=int, default=32)
     parser.add_argument("--rules", nargs="*", default=["brain", "bp"])
+    parser.add_argument("--memory", type=int, default=MEMORY)
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--out", default="phase3_scaling.jsonl")
     args = parser.parse_args()
-    tasks = plan(args.widths, args.depths, args.seeds, args.chars, args.batch, args.rules)
+    tasks = plan(args.widths, args.depths, args.seeds, args.chars, args.batch, args.rules, args.memory)
     with ProcessPoolExecutor(max_workers=args.jobs) as pool:
         futures = {pool.submit(one, *t): t for t in tasks}
         for done in as_completed(futures):
