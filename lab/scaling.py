@@ -1,0 +1,164 @@
+"""Does the brain's local learning keep paying as the cortex grows wider and deeper?
+
+Next-character prediction on tiny-Shakespeare, learned the way the brain's forecast
+learns (its own feedback synapses, weight mirror, shrinking step), from B text streams
+side by side: the summed tags of B moments become one matrix product, which is what
+makes millions of characters affordable. At B=1 this is the brain's own per-moment rule.
+
+"bp" is a reference only, never used in the brain: the same cortex with its feedback
+synapses replaced by the true transposes before every step, which is backprop.
+
+    python -m lab.scaling --chars 2000000 --jobs 4 --out phase3_scaling.jsonl
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import time
+
+THREADS = os.environ.get("PROBE_THREADS", "2")
+for _var in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ[_var] = THREADS
+
+from concurrent.futures import ProcessPoolExecutor, as_completed  # noqa: E402
+from typing import List, Sequence, Tuple  # noqa: E402
+
+import numpy as np  # noqa: E402
+
+from arena.runner import REPORTS  # noqa: E402
+from arena.worlds.text import EVAL_FRACTION, load_corpus  # noqa: E402
+from bib3.basal_ganglia import FORGETTING  # noqa: E402
+from bib3.cortex.pc import PredictiveCortex  # noqa: E402
+
+MEMORY = 4  # characters seen at once
+RATE, SETTLING = 0.003, 50_000.0
+TEST = 20_000  # held-out characters in the final score
+GLANCE = 4_000  # held-out characters at each point on the curve
+POINTS = 8  # points on the learning curve
+MAX_SHRINK = 0.5
+
+
+def soft(z: np.ndarray) -> np.ndarray:
+    e = np.exp(z - z.max(axis=1, keepdims=True))
+    return e / e.sum(axis=1, keepdims=True)
+
+
+def rates(c: PredictiveCortex, d: np.ndarray) -> np.ndarray:
+    centred = d - d.mean(axis=1, keepdims=True)
+    normed = centred / np.sqrt(centred.var(axis=1, keepdims=True) + c.NORM_EPS)
+    return np.where(normed > 0, normed, c.LEAK * normed)
+
+
+def rate_feedback(c: PredictiveCortex, d: np.ndarray, signal: np.ndarray) -> np.ndarray:
+    """The local change in a layer's firing that a signal arriving from above asks for."""
+    centred = d - d.mean(axis=1, keepdims=True)
+    scale = np.sqrt(centred.var(axis=1, keepdims=True) + c.NORM_EPS)
+    normed = centred / scale
+    through = signal * np.where(normed > 0, 1.0, c.LEAK)
+    return (through - through.mean(axis=1, keepdims=True)
+            - normed * (through * normed).mean(axis=1, keepdims=True)) / scale
+
+
+def forward(c: PredictiveCortex, x: np.ndarray):
+    w, b = c.weights, c.biases
+    rs, ds = [x], [x @ w[0].T + b[0]]
+    rs.append(rates(c, ds[0]))
+    for wi, bi in zip(w[1:-1], b[1:-1]):
+        ds.append(rs[-1] @ wi.T + bi)
+        rs.append(rs[-1] + c.gain * rates(c, ds[-1]))
+    return rs, ds, rs[-1] @ w[-1].T + b[-1]
+
+
+def learn(c: PredictiveCortex, x: np.ndarray, y: np.ndarray, step: float, exact: bool) -> None:
+    if exact:  # the backprop reference: feedback made equal to the forward weights
+        for wire, above in zip(c.feedback, c.weights[1:]):
+            wire[:] = above[:, :wire.shape[0]].T
+    rs, ds, out = forward(c, x)
+    top = y - soft(out)
+    wires = c.feedback
+    stream = top @ wires[-1].T
+    errors = [top]
+    for i in range(len(ds) - 1, -1, -1):
+        gain = c.gain if i else 1.0
+        errors.insert(0, rate_feedback(c, ds[i], gain * stream))
+        if i:
+            stream = stream + errors[0] @ wires[i - 1].T
+    shrink = min(FORGETTING * step * len(x), MAX_SHRINK)
+    c.adjust([step * (e.T @ r) for e, r in zip(errors, rs)], [step * e.sum(axis=0) for e in errors],
+             [shrink] * len(errors))
+
+
+def window(ids: np.ndarray, at: np.ndarray, vocab: int) -> np.ndarray:
+    x = np.zeros((len(at), vocab * MEMORY))
+    for j in range(MEMORY):
+        x[np.arange(len(at)), j * vocab + ids[at - j]] = 1.0
+    return x
+
+
+def bits(c: PredictiveCortex, ids: np.ndarray, cut: int, vocab: int, n: int) -> float:
+    at = np.arange(cut + MEMORY, cut + MEMORY + n)
+    p = soft(forward(c, window(ids, at, vocab))[2])
+    return float(np.mean(-np.log2(np.maximum(p[np.arange(n), ids[at + 1]], 1e-12))))
+
+
+def run(rule: str, width: int, depth: int, seed: int, chars: int,
+        batch: int) -> Tuple[float, List[float]]:
+    ids, vocab = load_corpus()
+    cut = int(len(ids) * (1 - EVAL_FRACTION))
+    rng = np.random.default_rng(seed)
+    c = PredictiveCortex(vocab * MEMORY, (width,) * depth, vocab, rng)
+    at = rng.integers(MEMORY, cut - 2, size=batch)
+    eye = np.eye(vocab)
+    seen, curve, mark = 0, [], chars // POINTS
+    while seen < chars:
+        learn(c, window(ids, at, vocab), eye[ids[at + 1]], RATE / (1.0 + seen / SETTLING),
+              rule == "bp")
+        seen += batch
+        at = at + 1
+        spent = at >= cut - 2
+        at[spent] = rng.integers(MEMORY, cut - 2, size=int(spent.sum()))
+        if seen >= mark * (len(curve) + 1):
+            curve.append(round(bits(c, ids, cut, vocab, GLANCE), 3))
+    return bits(c, ids, cut, vocab, TEST), curve
+
+
+def one(rule: str, width: int, depth: int, seed: int, chars: int, batch: int) -> dict:
+    t0 = time.time()
+    score, curve = run(rule, width, depth, seed, chars, batch)
+    return {"rule": rule, "width": width, "depth": depth, "seed": seed, "chars": chars,
+            "batch": batch, "bits": round(score, 4), "curve": curve,
+            "seconds": int(time.time() - t0)}
+
+
+def plan(widths: Sequence[int], depths: Sequence[int], seeds: Sequence[int], chars: int,
+         batch: int) -> List[tuple]:
+    """Widest and deepest first, so the slowest jobs do not finish last."""
+    return [(r, w, d, s, chars, batch) for w in sorted(widths, reverse=True)
+            for d in sorted(depths, reverse=True) for s in seeds for r in ("brain", "bp")]
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--chars", type=int, default=2_000_000)
+    parser.add_argument("--widths", type=int, nargs="*", default=[512, 256])
+    parser.add_argument("--depths", type=int, nargs="*", default=[8, 4, 2, 1])
+    parser.add_argument("--seeds", type=int, nargs="*", default=[910, 911])
+    parser.add_argument("--batch", type=int, default=32)
+    parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument("--out", default="phase3_scaling.jsonl")
+    args = parser.parse_args()
+    tasks = plan(args.widths, args.depths, args.seeds, args.chars, args.batch)
+    with ProcessPoolExecutor(max_workers=args.jobs) as pool:
+        futures = {pool.submit(one, *t): t for t in tasks}
+        for done in as_completed(futures):
+            try:
+                row = done.result()
+            except Exception as exc:  # one failed job must not lose the others' results
+                row = {"failed": repr(exc), "task": [str(part) for part in futures[done]]}
+            with (REPORTS / args.out).open("a", encoding="utf-8") as log:
+                print(json.dumps(row), file=log, flush=True)
+
+
+if __name__ == "__main__":
+    main()
