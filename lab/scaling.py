@@ -37,6 +37,7 @@ TEST = 20_000  # held-out characters in the final score
 GLANCE = 4_000  # held-out characters at each point on the curve
 POINTS = 8  # points on the learning curve
 MAX_SHRINK = 0.5
+BORN_MIRROR = PredictiveCortex.MIRROR  # a worker may run several rules, so each sets its own
 
 
 def soft(z: np.ndarray) -> np.ndarray:
@@ -70,7 +71,17 @@ def forward(c: PredictiveCortex, x: np.ndarray):
     return rs, ds, rs[-1] @ w[-1].T + b[-1]
 
 
-def learn(c: PredictiveCortex, x: np.ndarray, y: np.ndarray, step: float, exact: bool) -> None:
+def alignment(c: PredictiveCortex) -> float:
+    """How closely the feedback synapses have come to mirror the forward ones (cosine)."""
+    shares = []
+    for wire, above in zip(c.feedback, c.weights[1:]):
+        mirror = above[:, :wire.shape[0]].T
+        shares.append(float((wire * mirror).sum() / (np.linalg.norm(wire) * np.linalg.norm(mirror))))
+    return round(float(np.mean(shares)), 4)
+
+
+def learn(c: PredictiveCortex, x: np.ndarray, y: np.ndarray, step: float, exact: bool,
+          matched: bool = False) -> None:
     if exact:  # the backprop reference: feedback made equal to the forward weights
         for wire, above in zip(c.feedback, c.weights[1:]):
             wire[:] = above[:, :wire.shape[0]].T
@@ -85,6 +96,9 @@ def learn(c: PredictiveCortex, x: np.ndarray, y: np.ndarray, step: float, exact:
         if i:
             stream = stream + errors[0] @ wires[i - 1].T
     shrink = min(FORGETTING * step * len(x), MAX_SHRINK)
+    if matched:  # feedback fades as its forward partner does (Kolen and Pollack)
+        for wire in wires:
+            wire *= 1.0 - shrink
     c.adjust([step * (e.T @ r) for e, r in zip(errors, rs)], [step * e.sum(axis=0) for e in errors],
              [shrink] * len(errors))
 
@@ -103,7 +117,11 @@ def bits(c: PredictiveCortex, ids: np.ndarray, cut: int, vocab: int, n: int) -> 
 
 
 def run(rule: str, width: int, depth: int, seed: int, chars: int,
-        batch: int) -> Tuple[float, List[float]]:
+        batch: int) -> Tuple[float, List[float], float]:
+    """``rule`` is "bp", "brain", or "brain/<mirror>" or "brain/<mirror>/matched"."""
+    parts = rule.split("/")
+    PredictiveCortex.MIRROR = float(parts[1]) if len(parts) > 1 else BORN_MIRROR
+    matched = parts[-1] == "matched"
     ids, vocab = load_corpus()
     cut = int(len(ids) * (1 - EVAL_FRACTION))
     rng = np.random.default_rng(seed)
@@ -113,29 +131,29 @@ def run(rule: str, width: int, depth: int, seed: int, chars: int,
     seen, curve, mark = 0, [], chars // POINTS
     while seen < chars:
         learn(c, window(ids, at, vocab), eye[ids[at + 1]], RATE / (1.0 + seen / SETTLING),
-              rule == "bp")
+              rule == "bp", matched)
         seen += batch
         at = at + 1
         spent = at >= cut - 2
         at[spent] = rng.integers(MEMORY, cut - 2, size=int(spent.sum()))
         if seen >= mark * (len(curve) + 1):
             curve.append(round(bits(c, ids, cut, vocab, GLANCE), 3))
-    return bits(c, ids, cut, vocab, TEST), curve
+    return bits(c, ids, cut, vocab, TEST), curve, alignment(c)
 
 
 def one(rule: str, width: int, depth: int, seed: int, chars: int, batch: int) -> dict:
     t0 = time.time()
-    score, curve = run(rule, width, depth, seed, chars, batch)
+    score, curve, aligned = run(rule, width, depth, seed, chars, batch)
     return {"rule": rule, "width": width, "depth": depth, "seed": seed, "chars": chars,
-            "batch": batch, "bits": round(score, 4), "curve": curve,
+            "batch": batch, "bits": round(score, 4), "curve": curve, "alignment": aligned,
             "seconds": int(time.time() - t0)}
 
 
 def plan(widths: Sequence[int], depths: Sequence[int], seeds: Sequence[int], chars: int,
-         batch: int) -> List[tuple]:
+         batch: int, rules: Sequence[str] = ("brain", "bp")) -> List[tuple]:
     """Widest and deepest first, so the slowest jobs do not finish last."""
     return [(r, w, d, s, chars, batch) for w in sorted(widths, reverse=True)
-            for d in sorted(depths, reverse=True) for s in seeds for r in ("brain", "bp")]
+            for d in sorted(depths, reverse=True) for s in seeds for r in rules]
 
 
 def main() -> None:
@@ -145,10 +163,11 @@ def main() -> None:
     parser.add_argument("--depths", type=int, nargs="*", default=[8, 4, 2, 1])
     parser.add_argument("--seeds", type=int, nargs="*", default=[910, 911])
     parser.add_argument("--batch", type=int, default=32)
+    parser.add_argument("--rules", nargs="*", default=["brain", "bp"])
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--out", default="phase3_scaling.jsonl")
     args = parser.parse_args()
-    tasks = plan(args.widths, args.depths, args.seeds, args.chars, args.batch)
+    tasks = plan(args.widths, args.depths, args.seeds, args.chars, args.batch, args.rules)
     with ProcessPoolExecutor(max_workers=args.jobs) as pool:
         futures = {pool.submit(one, *t): t for t in tasks}
         for done in as_completed(futures):
