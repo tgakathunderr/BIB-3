@@ -22,7 +22,7 @@ for _var in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ[_var] = THREADS
 
 from concurrent.futures import ProcessPoolExecutor, as_completed  # noqa: E402
-from typing import List, Sequence, Tuple  # noqa: E402
+from typing import List, Optional, Sequence, Tuple  # noqa: E402
 
 import numpy as np  # noqa: E402
 
@@ -80,8 +80,29 @@ def alignment(c: PredictiveCortex) -> float:
     return round(float(np.mean(shares)), 4)
 
 
+class Steady:
+    """Each synapse keeps a running size of its own recent changes and steps in units
+    of it, so rarely used synapses are not starved and busy ones do not overshoot.
+    It needs nothing but the synapse's own history."""
+
+    MEMORY = 0.99  # how slowly the running size forgets
+    FLOOR = 1e-8
+
+    def __init__(self, c: PredictiveCortex, rate: float) -> None:
+        self.rate = rate
+        self.sizes = [np.zeros_like(w) for w in c.weights] + [np.zeros_like(b) for b in c.biases]
+
+    def __call__(self, changes: List[np.ndarray]) -> List[np.ndarray]:
+        out = []
+        for size, change in zip(self.sizes, changes):
+            size *= self.MEMORY
+            size += (1.0 - self.MEMORY) * change * change
+            out.append(change / (np.sqrt(size) + self.FLOOR))
+        return out
+
+
 def learn(c: PredictiveCortex, x: np.ndarray, y: np.ndarray, step: float, exact: bool,
-          matched: bool = False) -> None:
+          steady: Optional[Steady] = None) -> None:
     if exact:  # the backprop reference: feedback made equal to the forward weights
         for wire, above in zip(c.feedback, c.weights[1:]):
             wire[:] = above[:, :wire.shape[0]].T
@@ -96,11 +117,11 @@ def learn(c: PredictiveCortex, x: np.ndarray, y: np.ndarray, step: float, exact:
         if i:
             stream = stream + errors[0] @ wires[i - 1].T
     shrink = min(FORGETTING * step * len(x), MAX_SHRINK)
-    if matched:  # feedback fades as its forward partner does (Kolen and Pollack)
-        for wire in wires:
-            wire *= 1.0 - shrink
-    c.adjust([step * (e.T @ r) for e, r in zip(errors, rs)], [step * e.sum(axis=0) for e in errors],
-             [shrink] * len(errors))
+    changes = [e.T @ r for e, r in zip(errors, rs)] + [e.sum(axis=0) for e in errors]
+    if steady is not None:
+        changes, step = steady(changes), step * steady.rate / RATE
+    n = len(errors)
+    c.adjust([step * g for g in changes[:n]], [step * g for g in changes[n:]], [shrink] * n)
 
 
 def window(ids: np.ndarray, at: np.ndarray, vocab: int, memory: int) -> np.ndarray:
@@ -119,20 +140,22 @@ def bits(c: PredictiveCortex, ids: np.ndarray, cut: int, vocab: int, n: int,
 
 def run(rule: str, width: int, depth: int, seed: int, chars: int, batch: int,
         memory: int = MEMORY) -> Tuple[float, List[float], float]:
-    """``rule`` is "bp", "brain", or "brain/<mirror>" or "brain/<mirror>/matched"."""
+    """``rule`` is "bp" or "brain", optionally "brain/<mirror share>", and optionally
+    "+steady<rate>" for steps sized by each synapse's own recent changes."""
+    rule, _, steadiness = rule.partition("+steady")
     parts = rule.split("/")
     PredictiveCortex.MIRROR = float(parts[1]) if len(parts) > 1 else BORN_MIRROR
-    matched = parts[-1] == "matched"
     ids, vocab = load_corpus()
     cut = int(len(ids) * (1 - EVAL_FRACTION))
     rng = np.random.default_rng(seed)
     c = PredictiveCortex(vocab * memory, (width,) * depth, vocab, rng)
+    steady = Steady(c, float(steadiness)) if steadiness else None
     at = rng.integers(memory, cut - 2, size=batch)
     eye = np.eye(vocab)
     seen, curve, mark = 0, [], chars // POINTS
     while seen < chars:
         learn(c, window(ids, at, vocab, memory), eye[ids[at + 1]], RATE / (1.0 + seen / SETTLING),
-              rule == "bp", matched)
+              parts[0] == "bp", steady)
         seen += batch
         at = at + 1
         spent = at >= cut - 2
