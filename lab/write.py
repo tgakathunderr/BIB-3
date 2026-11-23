@@ -1,9 +1,11 @@
 """Development tool: let a brain read text, score it on held-out text, then let it write.
 
-    python -m lab.write out.jsonl 900 300000
+    python -m lab.write out.jsonl 900 300000            # the brain
+    python -m lab.write out.jsonl 900 300000 transformer  # or any rival that predicts
 
-The brain writes by feeding its own guesses back through the same socket, with
-learning off. Results append to ``reports/<out>``.
+The writer feeds its own guesses back through the same socket, with learning
+off, so the brain and a rival write the same way from the same prompt. Results
+append to ``reports/<out>``.
 """
 from __future__ import annotations
 
@@ -17,10 +19,9 @@ for _var in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
 import numpy as np
 
 from arena.loop import train
-from arena.runner import BUDGETS, REPORTS
+from arena.runner import AGENTS, BUDGETS, REPORTS
 from arena.worlds import make_world
 from arena.worlds.text import CORPUS
-from bib3 import BIB
 
 PROMPT = 64
 LENGTH = 500
@@ -49,13 +50,14 @@ def write(sock, world, rng: np.random.Generator) -> tuple:
 
 def main() -> None:
     out, seed, steps = REPORTS / sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+    agent = sys.argv[4] if len(sys.argv) > 4 else "bib3"
     budget = BUDGETS["text"]
     learning, held_out = make_world("text", seed, "train"), make_world("text", seed, "eval")
-    sock = BIB().plug(learning.nerves, learning.motor, seed)
+    sock = AGENTS[agent]().plug(learning.nerves, learning.motor, seed)
     result = train(learning, held_out, sock, steps, budget.checkpoints, budget.eval_episodes,
                    budget.final_episodes)
     prompt, written = write(sock, held_out, np.random.default_rng(seed))
-    row = {"seed": seed, "steps": steps, "bits": round(result.final, 3),
+    row = {"agent": agent, "seed": seed, "steps": steps, "bits": round(result.final, 3),
            "curve": [round(c[1], 3) for c in result.curve], "seconds": int(result.seconds),
            "prompt": prompt, "written": written}
     with out.open("a", encoding="utf-8") as log:
