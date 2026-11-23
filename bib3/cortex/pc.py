@@ -20,6 +20,9 @@ from typing import List, Optional, Sequence
 
 import numpy as np
 
+FAN_IN = 2048  # most synapses one neuron receives; very wide senses are kept with less history
+QUIET = 0.25  # below this share of inputs firing, only the synapses of those that fire are visited
+
 
 @dataclass
 class Activity:
@@ -145,13 +148,24 @@ class PredictiveCortex:
     def sweep(self, x: np.ndarray, aside: np.ndarray = np.zeros(0)) -> Activity:
         weights, biases = self.weights, self.biases
         rates = [np.asarray(x, dtype=np.float64)]
-        drives = [weights[0] @ rates[0] + biases[0]]
+        drives = [self._first(weights[0], rates[0]) + biases[0]]
         rates.append(self._rate(drives[0]))
         for w, b in zip(weights[1:-1], biases[1:-1]):
             drives.append(w @ rates[-1] + b)
             rates.append(rates[-1] + self.gain * self._rate(drives[-1]))
         reading = np.concatenate([rates[-1], aside])
         return Activity(rates, drives, weights[-1] @ reading + biases[-1], reading)
+
+    @staticmethod
+    def _firing(x: np.ndarray) -> Optional[np.ndarray]:
+        """The inputs that fire, when few do; None when most do."""
+        live = np.flatnonzero(x)
+        return live if live.size < QUIET * x.size else None
+
+    def _first(self, w: np.ndarray, x: np.ndarray) -> np.ndarray:
+        """Drive to the first layer. A silent input adds nothing, so it is skipped."""
+        live = self._firing(x)
+        return w @ x if live is None else w[:, live] @ x[live]
 
     def _rates(self, values: np.ndarray) -> np.ndarray:
         """``_rate`` for many moments at once, one per row."""
@@ -197,17 +211,24 @@ class PredictiveCortex:
         """One plain step along this moment's tags."""
         errors = [step * e for e in self._errors(activity, signal)]
         rates = [*activity.rates[:-1], activity.reading]
-        self.adjust([np.outer(e, r) for e, r in zip(errors, rates)], errors,
+        live = self._firing(rates[0])
+        first = None  # a synapse whose input was silent has a tag of zero, so it is left alone
+        if live is not None:
+            self.weights[0][:, live] += np.outer(errors[0], rates[0][live])
+        else:
+            first = np.outer(errors[0], rates[0])
+        self.adjust([first, *(np.outer(e, r) for e, r in zip(errors[1:], rates[1:]))], errors,
                     [forget] * len(errors))
 
-    def adjust(self, weights: List[np.ndarray], biases: List[np.ndarray],
+    def adjust(self, weights: List[Optional[np.ndarray]], biases: List[np.ndarray],
                forget: List[float]) -> None:
         """Apply synaptic changes. Each feedback synapse changes as its forward
         partner does. ``forget`` fades each layer's synapses a little, feedback
         with its forward partner; the fading builds up and is applied at the
-        next noise burst."""
+        next noise burst. A first-layer change of None was already applied."""
         for i, (w, change) in enumerate(zip(self.weights, weights)):
-            w += change
+            if change is not None:
+                w += change
             self.fading[i] *= 1.0 - forget[i]
         for b, change in zip(self.biases, biases):
             b += change

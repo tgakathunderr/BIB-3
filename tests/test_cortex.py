@@ -116,3 +116,15 @@ def test_feedback_fades_as_its_forward_partner_fades():
     _drift(cortex, 4000, 0.0, 1e-3)
     forward = np.linalg.norm(cortex.weights[1])
     assert np.linalg.norm(cortex.feedback[0]) == pytest.approx(forward, rel=0.25)
+
+
+def test_silent_inputs_are_skipped_without_changing_what_the_cortex_does():
+    cortex = PredictiveCortex(400, (32,), 5, np.random.default_rng(0), sparsity=0.0)
+    x = np.zeros(400)
+    x[[3, 77, 210]] = [1.0, -2.0, 0.5]
+    activity = cortex.sweep(x)
+    assert np.allclose(activity.drives[0], cortex.weights[0] @ x + cortex.biases[0])
+    signal = np.random.default_rng(1).normal(size=5)
+    expected = cortex.weights[0] + 0.1 * cortex.tags(activity, signal).weights[0]
+    cortex.learn(activity, signal, 0.1, 0.0)
+    assert np.allclose(cortex.weights[0], expected)

@@ -777,3 +777,24 @@ def test_predicting_one_stream_teaches_the_core_another_stream_uses():
     for _ in range(3):
         prediction_episode(second, b, learn=True)
     assert any(not np.array_equal(w, v) for w, v in zip(before, core.weights))
+
+
+@pytest.mark.parametrize("name", ["spirals", "pong", "survival", "bandit", "text", "cartpole",
+                                  "acrobot", "family:grid", "family:nesting", "family:chain",
+                                  "family:signal", "family:needs", "family:reroute"])
+def test_narrow_senses_keep_their_whole_history(name):
+    world = (make_family(name.split(":")[1], 820, "train") if name.startswith("family:")
+             else make_world(name, 0, "train"))
+    brain = _brain(world)
+    assert brain.foresight.spans == ForecastConfig().spans
+    assert brain.foresight.seen == world.nerves.size * BrainConfig().memory
+    assert brain.cerebellum.gated
+
+
+def test_very_wide_senses_are_kept_with_less_history_so_each_neuron_hears_a_bounded_few():
+    world = make_world("seaquest", 0, "train")
+    brain = _brain(world)
+    assert brain.foresight.cortex.weights[0].shape[1] < 5 * world.nerves.size
+    assert not brain.cerebellum.gated
+    brain.act(world.reset(), 0.0, True)
+    assert brain.act(world.step(0)[0], 0.0, True) in range(world.motor.size)

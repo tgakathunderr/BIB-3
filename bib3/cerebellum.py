@@ -23,7 +23,7 @@ from typing import Tuple
 import numpy as np
 
 from bib3.basal_ganglia import FORGETTING
-from bib3.cortex.pc import PredictiveCortex
+from bib3.cortex.pc import FAN_IN, PredictiveCortex
 
 SEED_OFFSET = 4409
 OUTCOMES = 2  # reward and ending
@@ -68,7 +68,11 @@ class Cerebellum:
     def __init__(self, size: int, command: int, seed: int, cfg: CerebellumConfig) -> None:
         self.size, self.command, self.cfg = size, command, cfg
         rng = np.random.default_rng(seed + SEED_OFFSET)
-        self.cortex = PredictiveCortex(size + command + size * command, cfg.hidden, size, rng)
+        # Each action gets its own copy of the senses, so what follows can depend on both,
+        # unless the senses are too wide for a neuron to hear that many copies.
+        self.gated = size + command + size * command <= FAN_IN
+        view = size + command + (size * command if self.gated else 0)
+        self.cortex = PredictiveCortex(view, cfg.hidden, size, rng)
         self.judge = PredictiveCortex(2 * size, cfg.hidden, OUTCOMES, rng)
         self.memory = Rehearsal(cfg.kept, 2 * size + command + OUTCOMES)
         self.rng = rng
@@ -76,8 +80,9 @@ class Cerebellum:
         self.missed = 0.0  # recent size of its misses
         self.moved = 0.0  # recent size of the real changes it had to guess
 
-    @staticmethod
-    def _view(x: np.ndarray, command: np.ndarray) -> np.ndarray:
+    def _view(self, x: np.ndarray, command: np.ndarray) -> np.ndarray:
+        if not self.gated:
+            return np.concatenate([x, command])
         return np.concatenate([x, command, np.outer(command, x).ravel()])
 
     def imagine(self, x: np.ndarray, command: np.ndarray) -> Imagined:
@@ -94,9 +99,10 @@ class Cerebellum:
         scenes, tried = commands.shape[:2]
         entry, bias = self.cortex.weights[0], self.cortex.biases[0]
         seen = xs @ entry[:, :n].T  # what every action sees of each scene
-        gated = np.stack([xs @ entry[:, n + m + j * n:n + m + (j + 1) * n].T for j in range(m)])
-        drives = (seen[:, None, :] + commands @ entry[:, n:n + m].T
-                  + np.einsum("bkj,jbh->bkh", commands, gated) + bias)
+        drives = seen[:, None, :] + commands @ entry[:, n:n + m].T + bias
+        if self.gated:
+            gated = np.stack([xs @ entry[:, n + m + j * n:n + m + (j + 1) * n].T for j in range(m)])
+            drives = drives + np.einsum("bkj,jbh->bkh", commands, gated)
         change = self.cortex.finish(drives.reshape(scenes * tried, -1))
         before = np.repeat(xs, tried, axis=0)
         outcome = self.judge.many(np.hstack([before, change]))
