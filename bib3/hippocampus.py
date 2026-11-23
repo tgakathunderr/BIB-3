@@ -17,7 +17,7 @@ it lives through then reaches lasting memory.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional, Tuple
+from typing import List, Optional, Tuple
 
 import numpy as np
 
@@ -35,9 +35,21 @@ class HippocampusConfig:
 
 
 class Store:
-    """A ring of key and value patterns that takes up room only as it fills."""
+    """A ring of key and value patterns that takes up room only as it fills.
+
+    A large store is searched through landmarks: a few hundred of its own keys,
+    spread across its life, each standing for the memories that resemble it most.
+    A cue visits only the memories of the landmarks it resembles most, as recall
+    starts from a rough sense of where to look. Memories are filed under their
+    landmark in batches, and those written since the last filing are all visited.
+    """
 
     START = 1024
+    DIRECT = 16_384  # up to this many memories, a cue visits every one
+    LANDMARKS = 256
+    VISITS = 16  # landmarks whose memories a cue visits
+    FILING = 4_096  # memories written between one filing and the next
+    CHUNK = 16_384  # memories placed under landmarks at a time, to bound the room it takes
 
     def __init__(self, slots: int, code: int, size: int, scene: int = 0) -> None:
         self.slots = slots
@@ -45,29 +57,92 @@ class Store:
         self.keys = np.zeros((room, code), dtype=np.float32)
         self.values = np.zeros((room, size), dtype=np.float32)
         self.scenes = np.zeros((room, scene), dtype=np.float32)  # the moment itself, for replay
+        self.written = np.zeros(room, dtype=np.int64)  # when each slot was last written
+        self.under = np.zeros(room, dtype=np.int64)  # each slot's landmark
         self.count = 0
+        self.landmarks = np.zeros((0, code), dtype=np.float32)
+        self.marked = 0  # memories written when the landmarks were chosen
+        self.filed = np.zeros((0, code), dtype=np.float32)  # keys in landmark order
+        self.filed_slots = np.zeros(0, dtype=np.int64)
+        self.filed_when = np.zeros(0, dtype=np.int64)
+        self.bounds = np.zeros(0, dtype=np.int64)  # where each landmark's memories start
+        self.since = 0  # memories written at the last filing
 
     @staticmethod
     def _roomier(old: np.ndarray, room: int) -> np.ndarray:
-        new = np.zeros((room, old.shape[1]), dtype=np.float32)
+        new = np.zeros((room, *old.shape[1:]), dtype=old.dtype)
         new[:len(old)] = old
         return new
 
     def _grow(self) -> None:
         room = min(self.slots, 2 * len(self.keys))
-        self.keys, self.values = self._roomier(self.keys, room), self._roomier(self.values, room)
-        self.scenes = self._roomier(self.scenes, room)
+        for name in ("keys", "values", "scenes", "written", "under"):
+            self.__dict__[name] = self._roomier(self.__dict__[name], room)
 
     def write(self, key: np.ndarray, value: np.ndarray, scene: np.ndarray = np.zeros(0)) -> None:
         if self.count >= len(self.keys) and len(self.keys) < self.slots:
             self._grow()
-        self.keys[self.count % self.slots] = key
-        self.values[self.count % self.slots] = value
-        self.scenes[self.count % self.slots] = scene[:self.scenes.shape[1]]
+        slot = self.count % self.slots
+        self.keys[slot] = key
+        self.values[slot] = value
+        self.scenes[slot] = scene[:self.scenes.shape[1]]
+        self.written[slot] = self.count
+        if len(self.landmarks):
+            self.under[slot] = int(np.argmax(self.landmarks @ self.keys[slot]))
         self.count += 1
+        if self.filled() > self.DIRECT and self.count >= self.marked + min(
+                max(self.marked, self.DIRECT), self.slots):
+            self._mark()
+        elif len(self.landmarks) and self.count - self.since >= self.FILING:
+            self._file()
 
     def filled(self) -> int:
         return min(self.count, self.slots)
+
+    def _mark(self) -> None:
+        """Choose landmarks spread across the store, and place every memory under one."""
+        filled = self.filled()
+        chosen = np.linspace(0, filled - 1, min(self.LANDMARKS, filled)).astype(np.int64)
+        self.landmarks = np.unique(self.keys[chosen], axis=0)  # a moment lived twice marks one place
+        for start in range(0, filled, self.CHUNK):
+            block = self.keys[start:start + self.CHUNK]
+            self.under[start:start + len(block)] = np.argmax(block @ self.landmarks.T, axis=1)
+        self.marked = self.count
+        self._file()
+
+    def _file(self) -> None:
+        """Gather each landmark's memories together, so a cue visits them in one sweep."""
+        filled = self.filled()
+        order = np.argsort(self.under[:filled], kind="stable")
+        self.filed = self.keys[order]
+        self.filed_slots = order
+        self.filed_when = self.written[order]
+        self.bounds = np.searchsorted(self.under[order], np.arange(len(self.landmarks) + 1))
+        self.since = self.count
+
+    def _unfiled(self) -> List[slice]:
+        """Where the memories written since the last filing are kept."""
+        start, end = self.since % self.slots, self.count % self.slots
+        if self.count == self.since:
+            return []
+        return [slice(start, end)] if start < end else [slice(start, self.slots), slice(0, end)]
+
+    def nearest(self, key: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+        """The memories a cue visits: where each is kept, and how well it matches."""
+        filled = self.filled()
+        if not len(self.landmarks):
+            return np.arange(filled), self.keys[:filled] @ key
+        visits = min(self.VISITS, len(self.landmarks))
+        near = np.argpartition(self.landmarks @ key, -visits)[-visits:]
+        spans = [slice(self.bounds[j], self.bounds[j + 1]) for j in near]
+        slots = np.concatenate([self.filed_slots[s] for s in spans])
+        match = np.concatenate([self.filed[s] @ key for s in spans])
+        current = np.concatenate([self.filed_when[s] for s in spans]) == self.written[slots]
+        unfiled = self._unfiled()
+        slots = np.concatenate([slots[current], *(np.arange(s.start, s.stop) for s in unfiled)])
+        if not len(slots):  # every memory near those landmarks has given way: look everywhere
+            return np.arange(filled), self.keys[:filled] @ key
+        return slots, np.concatenate([match[current], *(self.keys[s] @ key for s in unfiled)])
 
 
 class Hippocampus:
@@ -94,15 +169,13 @@ class Hippocampus:
 
     def _closest(self, store: Store, key: np.ndarray) -> Tuple[np.ndarray, np.ndarray, float]:
         """The closest memories: how much each counts, what each holds, and the best match."""
-        filled = store.filled()
-        match = store.keys[:filled] @ key.astype(np.float32)
-        values = store.values[:filled]
-        if filled > self.cfg.rivals:  # only the closest memories compete
+        slots, match = store.nearest(key.astype(np.float32))
+        if len(match) > self.cfg.rivals:  # only the closest memories compete
             close = np.argpartition(match, -self.cfg.rivals)[-self.cfg.rivals:]
-            match, values = match[close], values[close]
+            slots, match = slots[close], match[close]
         best = float(match.max())
         weights = np.exp(self.cfg.sharpness * (match - best))
-        return (weights / weights.sum()).astype(np.float32), values, best
+        return (weights / weights.sum()).astype(np.float32), store.values[slots], best
 
     def read(self, store: Store, key: np.ndarray) -> Tuple[np.ndarray, float]:
         """What one span of memory recalls, and how familiar the moment feels."""

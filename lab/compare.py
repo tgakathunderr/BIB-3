@@ -24,7 +24,7 @@ from arena.worlds import make_world
 from bib3 import BIB, BrainConfig
 from bib3.context import ContextConfig
 from bib3.forecast import ForecastConfig
-from bib3.hippocampus import HippocampusConfig
+from bib3.hippocampus import HippocampusConfig, Store
 from bib3.memory import MemoryConfig
 
 JOBS = int(os.environ.get("COMPARE_JOBS", "4"))  # each brain can hold a large memory, so RAM limits this
@@ -45,6 +45,8 @@ def config(c: dict) -> BrainConfig:
 
 def one(variant: str, c: dict, kind: str, name: str, seed: int) -> dict:
     cfg = config(c)
+    if "direct" in c:  # memories searched one by one before landmarks are used
+        Store.DIRECT = c["direct"]
     if kind == "family":
         probes.BIB = lambda: BIB(cfg)
         row = probes.run_probe(name, seed)
