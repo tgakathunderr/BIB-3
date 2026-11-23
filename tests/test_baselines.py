@@ -31,6 +31,25 @@ def test_compatibility_rules():
     assert compatible("lookup", "text") and compatible("lookup", "pong")
 
 
+def test_compatibility_rules_for_continuous_bodies():
+    assert compatible("sac", "pendulum") and compatible("random", "pendulum")
+    assert not compatible("dqn", "pendulum") and not compatible("ppo", "pendulum")
+    assert not compatible("knn_episodic", "pendulum") and not compatible("sac", "pong")
+
+
+def test_random_play_on_a_continuous_body_gives_a_movement_within_reach():
+    world = make_world("pendulum", 0, "train")
+    action = BASELINES["random"]().plug(world.nerves, world.motor, 0).act(world.reset(), 0.0, True)
+    assert action.shape == (1,) and -1.0 <= action[0] <= 1.0
+
+
+@pytest.mark.slow
+def test_sac_swings_the_pendulum_up():
+    tw, ew = make_world("pendulum", 0, "train"), make_world("pendulum", 0, "eval")
+    sock = BASELINES["sac"]().plug(tw.nerves, tw.motor, seed=0)
+    assert train(tw, ew, sock, 20_000, 4, 5, 10).final > -400
+
+
 def test_drive_falls_as_the_body_recovers():
     assert drive(np.array([1.0, 1.0, 1.0])) == 0.0
     assert drive(np.array([0.2, 0.9, 1.0])) > drive(np.array([0.6, 0.9, 1.0]))

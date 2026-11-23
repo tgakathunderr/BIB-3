@@ -69,6 +69,7 @@ BUDGETS: Dict[str, Budget] = {
     **{game: Budget(100_000, checkpoints=5, eval_episodes=3, final_episodes=10) for game in GAMES},
     "chess": Budget(100_000, checkpoints=5, eval_episodes=10, final_episodes=30),
     "market": Budget(100_000),
+    "pendulum": Budget(100_000),
 }
 QUICK_FACTOR = 0.05
 
@@ -76,6 +77,8 @@ DRIVE_ONLY = {"dqn+drive", "ppo+drive", "lookup+drive", "knn_episodic+drive"}
 CONTROL_ONLY = {"knn_episodic", "dqn", "ppo", "mlp", "bib3_no_dopamine",
                 "bib3_frozen_cortex"} | DRIVE_ONLY
 PREDICTION_ONLY = {"gru", "transformer"}
+DISCRETE_ONLY = {"lookup", "knn_episodic", "dqn", "ppo", "mlp"} | DRIVE_ONLY
+CONTINUOUS_ONLY = {"sac"}
 
 
 def compatible(agent: str, world: str) -> bool:
@@ -84,6 +87,9 @@ def compatible(agent: str, world: str) -> bool:
     kind = WORLDS[world].kind
     if agent in PREDICTION_ONLY:
         return kind == "prediction"
+    continuous = WORLDS[world].motor.kind == "continuous"
+    if (agent in DISCRETE_ONLY and continuous) or (agent in CONTINUOUS_ONLY and not continuous):
+        return False
     if agent in CONTROL_ONLY and kind != "control":
         return False
     if agent in DRIVE_ONLY:

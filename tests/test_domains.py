@@ -88,3 +88,27 @@ def test_the_market_can_be_read_by_someone_who_knows_its_leader():
             done = terminal or truncated
         totals.append(total)
     assert np.mean(totals) > 0
+
+
+def test_pendulum_is_steered_by_one_torque_and_never_pays_for_it():
+    world = make_world("pendulum", 0, "train", scrambled=False)
+    assert world.motor.kind == "continuous" and world.motor.size == 1
+    assert world.reset().shape == (3,)
+    _, reward, terminal, _ = world.step(np.array([0.3]))
+    assert reward <= 0.0 and not terminal
+
+
+def test_pendulum_holds_a_torque_beyond_reach_to_the_limit():
+    def after(torque):
+        world = make_world("pendulum", 0, "train", scrambled=False)
+        world.reset()
+        return world.step(np.array([torque]))[0]
+    assert np.allclose(after(1.0), after(7.0))
+    assert not np.allclose(after(1.0), after(-1.0))
+
+
+def test_pendulum_episodes_end_only_by_running_out_of_time():
+    world = make_world("pendulum", 0, "train")
+    world.reset()
+    ends = [world.step(np.zeros(1))[2:] for _ in range(200)]
+    assert ends[-1] == (False, True) and not any(any(e) for e in ends[:-1])

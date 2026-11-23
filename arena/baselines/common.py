@@ -77,6 +77,8 @@ class BaseSocket:
 
 class RandomSocket(BaseSocket):
     def _policy(self, obs: np.ndarray, learn: bool) -> Action:
+        if self.motor.kind == "continuous":
+            return self.rng.uniform(-1.0, 1.0, self.motor.size)
         return int(self.rng.integers(self.motor.size))
 
 
