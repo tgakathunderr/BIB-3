@@ -5,7 +5,7 @@ import pytest
 
 from arena.gates import steps_to_solve
 from arena.guardrails import scan_package
-from arena.loop import run_episode
+from arena.loop import prediction_episode, run_episode
 from arena.worlds import make_world
 from bib3 import BIB, BrainConfig
 from bib3.basal_ganglia import GangliaConfig, Plasticity, RewardScale, policy
@@ -764,3 +764,16 @@ def test_a_pause_closes_the_thought_in_flight():
     brain.tick(None, pause=True)
 
     assert brain.before is None
+
+
+def test_predicting_one_stream_teaches_the_core_another_stream_uses():
+    bib = BIB(BrainConfig(forecast=ForecastConfig(hidden=(64, 64))))  # a deep forecast has a core
+    first, second = make_family("chain", 820, "train"), make_family("copy", 820, "train")
+    a = bib.plug(first.nerves, first.motor, 0)
+    b = bib.plug(second.nerves, second.motor, 0)
+    core = a.foresight.cortex.core
+    assert core is b.foresight.cortex.core and core.weights
+    before = [w.copy() for w in core.weights]
+    for _ in range(3):
+        prediction_episode(second, b, learn=True)
+    assert any(not np.array_equal(w, v) for w, v in zip(before, core.weights))

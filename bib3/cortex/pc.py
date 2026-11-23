@@ -53,7 +53,7 @@ class Core:
 class PredictiveCortex:
     NORM_EPS = 1e-5
     LEAK = 0.01
-    MIRROR = 0.003  # share of feedback renewed by noise, per tick
+    MIRROR = 0.384  # share of feedback renewed by noise per tick, times the width below (0.003 at 128)
     BURST = 16  # ticks between noise bursts
     YOUTH = 300  # young feedback moves faster, but never by more than 1 / YOUTH
 
@@ -203,8 +203,9 @@ class PredictiveCortex:
     def adjust(self, weights: List[np.ndarray], biases: List[np.ndarray],
                forget: List[float]) -> None:
         """Apply synaptic changes. Each feedback synapse changes as its forward
-        partner does. ``forget`` fades each layer's forward synapses a little;
-        the fading builds up and is applied at the next noise burst."""
+        partner does. ``forget`` fades each layer's synapses a little, feedback
+        with its forward partner; the fading builds up and is applied at the
+        next noise burst."""
         for i, (w, change) in enumerate(zip(self.weights, weights)):
             w += change
             self.fading[i] *= 1.0 - forget[i]
@@ -219,15 +220,21 @@ class PredictiveCortex:
     def _mirror(self) -> None:
         """A noise burst: neurons fire at random, and each feedback synapse moves
         towards how its two neurons fired together. A few bursts say little, and
-        trusting them too much gives errors so large they wreck a deep stream."""
-        mix = max(self.MIRROR, 1.0 / (self.ticks + self.YOUTH))
-        share = 1.0 - (1.0 - mix) ** self.BURST
+        trusting them too much gives errors so large they wreck a deep stream.
+        Each burst is a rough sample, and the wider the layer below the rougher it
+        is, so a wide layer renews its feedback more slowly. That keeps feedback
+        equally faithful at every width, and narrow feedback quick to follow."""
+        youth = 1.0 / (self.ticks + self.YOUTH)
         for w, fade in zip(self.weights, self.fading):
             if fade != 1.0:
                 w *= fade
+        for wire, fade in zip(self.feedback, self.fading[1:]):
+            if fade != 1.0:
+                wire *= fade
         self.fading = [1.0] * len(self.fading)
         for wire, w in zip(self.feedback, self.weights[1:]):
             stream = wire.shape[0]
+            share = 1.0 - (1.0 - max(self.MIRROR / stream, youth)) ** self.BURST
             below = self.noise.normal(size=(self.BURST, stream))
             fired = below @ w[:, :stream].T
             wire *= 1.0 - share

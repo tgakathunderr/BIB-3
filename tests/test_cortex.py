@@ -76,3 +76,43 @@ def test_first_noise_bursts_cannot_blow_up_the_feedback():
         cortex.adjust([0.0 * t for t in tags.weights], [0.0 * t for t in tags.biases], [0.0] * 3)
     for wire, size in zip(cortex.feedback, before):
         assert np.linalg.norm(wire) < 1.5 * size
+
+
+def _drift(cortex: PredictiveCortex, ticks: int, size: float, forget: float) -> None:
+    """Forward synapses wander at random, as they do while learning anything."""
+    rng = np.random.default_rng(5)
+    for _ in range(ticks):
+        changes = [size * rng.normal(size=w.shape) / np.sqrt(w.shape[1]) for w in cortex.weights]
+        cortex.adjust(changes, [np.zeros(len(b)) for b in cortex.biases], [forget] * len(changes))
+
+
+def _mirrored(cortex: PredictiveCortex) -> float:
+    forward = cortex.weights[1][:, :cortex.feedback[0].shape[0]].T.ravel()
+    back = cortex.feedback[0].ravel()
+    return float(forward @ back / (np.linalg.norm(forward) * np.linalg.norm(back)))
+
+
+def _grown(width: int) -> PredictiveCortex:
+    cortex = PredictiveCortex(16, (width, width), 8, np.random.default_rng(0), sparsity=0.0)
+    _drift(cortex, 4000, 0.01, 0.0)
+    return cortex
+
+
+def test_feedback_is_as_faithful_in_wide_layers_as_in_narrow_ones():
+    narrow, wide = _mirrored(_grown(64)), _mirrored(_grown(256))
+    assert min(narrow, wide) > 0.88
+    assert abs(narrow - wide) < 0.03
+
+
+def test_narrow_feedback_soon_mirrors_forward_weights_that_changed_unseen():
+    cortex = _grown(64)
+    cortex.weights[1][:] = np.random.default_rng(9).normal(size=cortex.weights[1].shape) / 8.0
+    _drift(cortex, 800, 0.0, 0.0)
+    assert _mirrored(cortex) > 0.85
+
+
+def test_feedback_fades_as_its_forward_partner_fades():
+    cortex = PredictiveCortex(16, (64, 64), 8, np.random.default_rng(0), sparsity=0.0)
+    _drift(cortex, 4000, 0.0, 1e-3)
+    forward = np.linalg.norm(cortex.weights[1])
+    assert np.linalg.norm(cortex.feedback[0]) == pytest.approx(forward, rel=0.25)

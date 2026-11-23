@@ -140,7 +140,7 @@ def bits(c: PredictiveCortex, ids: np.ndarray, cut: int, vocab: int, n: int,
 
 def run(rule: str, width: int, depth: int, seed: int, chars: int, batch: int,
         memory: int = MEMORY) -> Tuple[float, List[float], float]:
-    """``rule`` is "bp" or "brain", optionally "brain/<mirror share>", and optionally
+    """``rule`` is "bp" or "brain", optionally "brain/<mirror share times width>", and optionally
     "+steady<rate>" for steps sized by each synapse's own recent changes."""
     rule, _, steadiness = rule.partition("+steady")
     parts = rule.split("/")
