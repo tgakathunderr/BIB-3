@@ -1,9 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "bib3"
-version = "0.0.1"
-description = "BIB-3: a task-blind universal brain, and the Arena that tests it"
+version = "0.1.0"
+description = "BIB-3: one task-blind brain that learns by local plasticity, and the Arena that tests it"
+readme = "README.md"
 requires-python = ">=3.12"
-dependencies = ["numpy>=2.0", "torch>=2.4", "gymnasium>=1.0", "minatar>=1.0.15", "python-chess>=1.10"]
+dependencies = ["numpy>=2.0"]  # the brain itself needs nothing else
+
+[project.optional-dependencies]
+# The Arena: test worlds, benchmarks and rivals (rivals use PyTorch; the brain never does).
+arena = ["torch>=2.4", "gymnasium>=1.0", "minatar>=1.0.15", "python-chess>=1.10"]
+examples = ["gymnasium>=1.0"]
+dev = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+include = ["bib3*", "arena*"]
+
+[tool.setuptools.package-data]
+arena = ["data/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

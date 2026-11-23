@@ -25,3 +25,10 @@ def test_report_marks_worlds_below_the_floor_and_the_smallest_share():
     rows = [_row("random", "pong", 0.0), _row("ppo", "pong", 10.0), _row("bib3", "pong", 5.0)]
     text = report(rows)
     assert "FAIL" in text and "smallest share): 0.50" in text
+
+
+def test_a_world_where_no_rival_beats_random_is_left_out_of_the_floor():
+    rows = [_row("random", "chess", -4.0), _row("ppo", "chess", -5.0), _row("bib3", "chess", -3.0),
+            _row("random", "pong", 0.0), _row("ppo", "pong", 10.0), _row("bib3", "pong", 9.0)]
+    text = report(rows)
+    assert "no rival beat random" in text and "1 of 1" in text

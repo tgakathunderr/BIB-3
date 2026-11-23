@@ -102,7 +102,9 @@ def report(rows: List[dict], brain: str = BRAIN) -> str:
     shares = []
     for v in table:
         brain_score = "not run" if v["brain"] is None else f"{v['brain']:.3f}"
-        if v["share"] is None:
+        if v["share"] is not None and np.isnan(v["share"]):
+            mark, cell = "no rival beat random", ""
+        elif v["share"] is None:
             mark, cell = "", ""
         else:
             shares.append(v["share"])

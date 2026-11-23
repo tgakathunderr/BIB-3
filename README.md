@@ -1,30 +1,98 @@
 # BIB-3
 
-BIB-3 is the next generation of BIB, UnikAI's universal brain architecture (see `../BIB_CHARTER.md`).
-This repository is built in phases, and every claim about the brain must come from an Arena report.
+BIB-3 is one brain that learns any kind of world through the same system, in one
+lifetime: games, control, text, memory tasks and planning. It never uses
+backprop. Every synapse learns from what its own two neurons did, and the brain
+is built on four principles: allostasis, continuous time, local plasticity and
+sleep consolidation. It is the next generation of BIB, UnikAI's universal brain
+architecture (see `../BIB_CHARTER.md`). Every claim about it must come from an
+Arena report in `reports/`.
 
-**Status: Phase 0 gates pass (`reports/phase0.md`). Phase 1 has not passed: 22 of 23 gates pass on seeds 0-9 (`reports/phase1.md`), and a second spirals gate fails on untouched seeds 700-704. `reports/phase1_notes.md` lists the failures and the limits of these results.** The brain now plugs into all seven worlds, including text, through one socket. It is behind the best rival on spirals, survival, text and narrowly Pong, and level on CartPole, Acrobot and bandit. Those Phase 1 scores used backprop's math. The brain has since replaced it with local learned feedback (`tests/test_oai.py`), and early results on development seeds are in `reports/phase2_no_backprop_mirror.jsonl`. The current plan puts generality first: one brain that works on anything, including complex tasks.
+## Use it on your own data
 
-## Layout
+The brain needs only NumPy.
 
-- `arena/`: the test harness every BIB brain is judged by.
-  - `protocol.py`: the universal socket contract (`plug`, `act`, `end`, `predict`).
-  - `worlds/`: spirals, Pong, survival (no external reward), shifting bandit, Shakespeare text, CartPole and Acrobot. Every world has separate train and eval splits and scrambled wiring.
-  - `baselines/`: random, lookup table / n-gram, kNN episodic memory, DQN and PPO (CleanRL-style), GRU and transformer, and drive-reward wrappers.
-  - `guardrails.py`: a static scan that keeps the brain package task-blind and bans autograd by name. It cannot prove a learning rule is not backprop.
-  - `runner.py`: runs agents × worlds × seeds and writes `reports/phaseN.md` with gate verdicts.
-- `bib3/`: the brain: socket, drives, predictive cortex and basal ganglia.
-- `tests/`: pytest suite. The `slow` marker covers full-length runs.
+```bash
+pip install -e .            # the brain
+pip install -e ".[arena]"   # plus the test worlds and rivals (PyTorch, Gymnasium, MinAtar, python-chess)
+```
 
-## Running
+```python
+from bib3.easy import Symbols, Series, Agent
 
-These commands use the Python 3.12 environment at `C:\Users\samag\.venvs\bib3`.
+reader = Symbols("abcdefghijklmnopqrstuvwxyz .")  # any alphabet, or a list of tokens
+reader.read("the cat sat on the mat. ")          # it learns as it reads, one symbol at a time
+reader.odds()                                     # {symbol: chance} for what comes next
+reader.write(40, start="the ")                    # it carries on in its own words
+
+series = Series(3)                                # a stream of vectors of three real values
+series.learn([0.1, 2.0, -1.0])
+series.next()                                     # what it expects to see next
+
+agent = Agent(senses=4, actions=2)                # or continuous=True for a vector of actions
+action = agent.act(observation, reward)           # every moment, with the reward the last action earned
+agent.end(observation, reward, final=True)        # when an episode ends, if it ever does
+```
+
+To give one brain several bodies, so that what it learns in one carries to the
+others, make them from one `Mind()`: `mind.symbols(...)`, `mind.series(...)`,
+`mind.agent(...)`. Every body has `save(path)` and `load(path)`.
+
+There are no epochs, batches or training loops: the brain learns from each
+moment as it lives it, and sleeps on its own. Pass `learn=False` to use it
+without changing it. Worked examples:
+
+```bash
+python examples/read_text.py arena/data/tinyshakespeare.txt 200000
+python examples/forecast_series.py
+python examples/gym_agent.py CartPole-v1 50000    # needs gymnasium
+```
+
+Two things to know. It is slow: one moment takes a few milliseconds on narrow
+senses and around 0.1 s on very wide ones (about 1,000 numbers). And it learns
+from fewer examples than a deep network needs, but it gains less from very large
+amounts of data. See "Where it stands" below.
+
+## How it works
+
+| Part | File | What it does |
+|---|---|---|
+| Predictive cortex | `bib3/cortex/pc.py` | Deep residual stream. Errors flow down through separate feedback synapses that learn to mirror the forward ones (no weight transport, no backprop). |
+| Basal ganglia | `bib3/basal_ganglia.py` | Actor and critic; dopamine gates eligibility traces. |
+| Forecast | `bib3/forecast.py` | Predicts every sense, symbols as odds and real values as values. |
+| Hippocampus | `bib3/hippocampus.py` | One-shot memory recalled by similarity, at several look-back lengths. |
+| Working memory | `bib3/memory.py` | Neurons with many time constants hold the recent past. |
+| Cerebellum and imagination | `bib3/cerebellum.py`, `bib3/imagination.py` | A forward model learned from experience, used to plan a few actions ahead. |
+| Sleep | `bib3/brain.py` | Relives remembered moments offline to consolidate them. |
+| Drives | `bib3/drives.py` | Allostasis: reward is felt from body state when there is one. |
+| Lasting | `bib3/lasting.py` | Saves and wakes everything the brain has become. |
+
+`tests/test_oai.py` checks that no part of `bib3/` computes backprop's
+gradients, and `arena/guardrails.py` keeps the brain package blind to any
+particular world.
+
+## The Arena
+
+- `arena/worlds/`: spirals, Pong, survival (no external reward), shifting bandit,
+  Shakespeare text, CartPole, Acrobot, the five MinAtar games, chess against
+  random moves, and a market stream. `generated.py` makes families of small
+  worlds (reflexes, memory, maps, planning, prediction). Every world has train
+  and eval splits and scrambled wiring, so nothing can be known in advance.
+- `arena/baselines/`: random, lookup / n-gram, kNN episodic memory, DQN and PPO
+  (CleanRL-style), GRU and transformer.
+- `arena/benchmark.py`: the brain against the rivals on the general measure. In
+  each world random play scores 0 and the best rival 1; the brain must reach 0.8
+  everywhere.
+- `arena/lifetime.py`: one brain through many worlds in one life, measuring
+  forgetting and transfer.
 
 ```bash
 python -m pytest -m "not slow"
-python -m arena.runner --phase 0 --quick --seeds 2 --jobs 3
-python -m arena.runner --phase 0 --seeds 10 --jobs 3
-python -m arena.runner --phase 1 --seeds 10 --jobs 5
+python -m arena.benchmark run --agents bib3 dqn ppo random --seeds 0 1 2 --jobs 4
+python -m arena.benchmark report
+python -m arena.lifetime --seeds 820 821 822 --scale 0.5
 ```
 
-Keep `--jobs` at 3 or below on a 16 GB machine, because each worker loads PyTorch.
+## Where it stands
+
+See `reports/stage4.md` for the latest benchmark table and its limits.
