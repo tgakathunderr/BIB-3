@@ -1,0 +1,5 @@
+{"rule": "brain", "width": 512, "depth": 1, "seed": 910, "chars": 500000, "batch": 1, "memory": 4, "bits": 3.0104, "curve": [3.303, 3.265, 3.085, 3.037, 3.077, 3.01, 3.003, 2.938], "alignment": 0.9152, "seconds": 2482}
+{"rule": "brain", "width": 512, "depth": 1, "seed": 911, "chars": 500000, "batch": 1, "memory": 4, "bits": 2.9823, "curve": [3.265, 3.151, 3.175, 3.09, 3.003, 2.99, 2.969, 2.901], "alignment": 0.9154, "seconds": 2886}
+{"rule": "brain+steady0.0001", "width": 512, "depth": 1, "seed": 910, "chars": 500000, "batch": 1, "memory": 4, "bits": 3.3096, "curve": [3.478, 3.329, 3.351, 3.223, 3.303, 3.244, 3.249, 3.205], "alignment": 0.9207, "seconds": 28806}
+{"rule": "brain+steady0.00003", "width": 512, "depth": 1, "seed": 910, "chars": 500000, "batch": 1, "memory": 4, "bits": 3.3394, "curve": [3.441, 3.333, 3.336, 3.281, 3.33, 3.298, 3.297, 3.266], "alignment": 0.9207, "seconds": 28811}
+{"rule": "brain+steady0.0003", "width": 512, "depth": 1, "seed": 910, "chars": 500000, "batch": 1, "memory": 4, "bits": 3.3511, "curve": [3.547, 3.374, 3.394, 3.238, 3.335, 3.279, 3.313, 3.217], "alignment": 0.92, "seconds": 28838}
