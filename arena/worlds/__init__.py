@@ -5,8 +5,11 @@ from __future__ import annotations
 from typing import Dict, Type
 
 from arena.worlds.bandit import ShiftingBanditWorld
+from arena.worlds.chess_world import ChessWorld
 from arena.worlds.base import ScrambledWorld, World
 from arena.worlds.gym_worlds import AcrobotWorld, CartPoleWorld
+from arena.worlds.market import MarketWorld
+from arena.worlds.minatar_worlds import MINATAR_WORLDS
 from arena.worlds.patterns import SpiralWorld
 from arena.worlds.pong import PongWorld
 from arena.worlds.survival import SurvivalWorld
@@ -15,7 +18,7 @@ from arena.worlds.text import TextWorld
 WORLDS: Dict[str, Type[World]] = {
     cls.name: cls
     for cls in (SpiralWorld, PongWorld, SurvivalWorld, ShiftingBanditWorld,
-                TextWorld, CartPoleWorld, AcrobotWorld)
+                TextWorld, CartPoleWorld, AcrobotWorld, *MINATAR_WORLDS, ChessWorld, MarketWorld)
 }
 
 

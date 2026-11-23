@@ -26,6 +26,7 @@ from arena.gates import phase0_gates, phase1_gates
 from arena.loop import train
 from arena.metrics import curve_auc, summarize
 from arena.worlds import WORLDS, make_world
+from arena.worlds.minatar_worlds import GAMES
 from bib3 import BIB, BrainConfig
 from bib3.basal_ganglia import GangliaConfig
 from bib3.forecast import ForecastConfig
@@ -64,6 +65,10 @@ BUDGETS: Dict[str, Budget] = {
     "text": Budget(300_000, checkpoints=4, eval_episodes=2, final_episodes=8),
     "cartpole": Budget(500_000),  # CleanRL's reference budget for DQN and PPO
     "acrobot": Budget(100_000),
+    # Stage 4 domains. MinAtar episodes run to thousands of frames, so fewer are scored.
+    **{game: Budget(100_000, checkpoints=5, eval_episodes=3, final_episodes=10) for game in GAMES},
+    "chess": Budget(100_000, checkpoints=5, eval_episodes=10, final_episodes=30),
+    "market": Budget(100_000),
 }
 QUICK_FACTOR = 0.05
 

@@ -27,7 +27,7 @@ from bib3.forecast import ForecastConfig
 from bib3.hippocampus import HippocampusConfig
 from bib3.memory import MemoryConfig
 
-JOBS = 4  # each brain can hold a large memory, so runs are limited by RAM
+JOBS = int(os.environ.get("COMPARE_JOBS", "4"))  # each brain can hold a large memory, so RAM limits this
 
 
 def config(c: dict) -> BrainConfig:
