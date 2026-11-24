@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 
+from arena.worlds import make_world
 from arena.worlds.generated import make_family
 from bib3 import BIB, BrainConfig
 from bib3.lasting import kept, restore
@@ -38,6 +39,21 @@ def test_a_brain_saved_and_woken_again_carries_on_exactly_as_it_would_have(famil
     woken.load(tmp_path / "brain.npz")
 
     assert np.array_equal(_live(brain, lived, 3), _live(woken, twin, 3))
+
+
+def test_a_brain_that_rehearses_its_movements_wakes_as_it_was(tmp_path):
+    lived, twin = make_world("pendulum", 5, "train"), make_world("pendulum", 5, "train")
+    brain = _brain(lived)
+    _live(brain, lived, 2)
+    _live(_brain(twin), twin, 2)
+    assert brain.cerebellum.trust > 0 and brain.cerebellum.scale.peak > 0  # rehearsing has begun
+
+    brain.save(tmp_path / "brain.npz")
+    woken = _brain(twin)
+    woken.load(tmp_path / "brain.npz")
+
+    assert woken.cerebellum.scale.peak == brain.cerebellum.scale.peak
+    assert np.array_equal(_live(brain, lived, 1), _live(woken, twin, 1))
 
 
 def test_a_brain_saved_in_the_middle_of_things_wakes_and_goes_on(tmp_path):

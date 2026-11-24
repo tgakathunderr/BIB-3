@@ -49,9 +49,9 @@ python examples/gym_agent.py CartPole-v1 50000    # needs gymnasium
 ```
 
 Two things to know. It is slow: one moment takes a few milliseconds on narrow
-senses and around 0.1 s on very wide ones (about 1,000 numbers). And it learns
-from fewer examples than a deep network needs, but it gains less from very large
-amounts of data. See "Where it stands" below.
+senses and around 0.1 s on very wide ones (about 1,000 numbers). And on some
+games it still needs more experience than a deep network that replays its past
+many times over. See "Where it stands" below.
 
 ## How it works
 
@@ -62,7 +62,7 @@ amounts of data. See "Where it stands" below.
 | Forecast | `bib3/forecast.py` | Predicts every sense, symbols as odds and real values as values. |
 | Hippocampus | `bib3/hippocampus.py` | One-shot memory recalled by similarity, at several look-back lengths. |
 | Working memory | `bib3/memory.py` | Neurons with many time constants hold the recent past. |
-| Cerebellum and imagination | `bib3/cerebellum.py`, `bib3/imagination.py` | A forward model learned from experience, used to plan a few actions ahead. |
+| Cerebellum and imagination | `bib3/cerebellum.py`, `bib3/imagination.py` | A forward model learned from experience, used to plan: a few choices ahead, or whole courses of movement when the body moves continuously. |
 | Sleep | `bib3/brain.py` | Relives remembered moments offline to consolidate them. |
 | Drives | `bib3/drives.py` | Allostasis: reward is felt from body state when there is one. |
 | Lasting | `bib3/lasting.py` | Saves and wakes everything the brain has become. |
@@ -74,12 +74,12 @@ particular world.
 ## The Arena
 
 - `arena/worlds/`: spirals, Pong, survival (no external reward), shifting bandit,
-  Shakespeare text, CartPole, Acrobot, the five MinAtar games, chess against
-  random moves, and a market stream. `generated.py` makes families of small
+  Shakespeare text, CartPole, Acrobot, Pendulum (continuous movement), the five
+  MinAtar games, chess against random moves, and a market stream. `generated.py` makes families of small
   worlds (reflexes, memory, maps, planning, prediction). Every world has train
   and eval splits and scrambled wiring, so nothing can be known in advance.
 - `arena/baselines/`: random, lookup / n-gram, kNN episodic memory, DQN and PPO
-  (CleanRL-style), GRU and transformer.
+  (CleanRL-style), SAC for continuous movement, GRU and transformer.
 - `arena/benchmark.py`: the brain against the rivals on the general measure. In
   each world random play scores 0 and the best rival 1; the brain must reach 0.8
   everywhere.
