@@ -39,6 +39,8 @@ class BrainConfig:
     lessons: int = 131_072  # lessons kept; older ones give way, so stale advice passes
     sleep: int = 2_000  # waking ticks before the brain sleeps at the next pause; lesion: 0
     dreams: int = 1_000  # moments lived again in one sleep
+    vivid: int = 1  # memories that come to mind for each dream, of which the most telling is lived; 1: recency alone
+    thread: int = 1  # moments a dream goes back over, latest first; 1: a moment alone
     foresight: float = 10.0  # how strongly imagined outcomes speak to action; lesion: 0
     depth: int = 3  # actions imagined ahead
     course: int = 20  # ticks of continuous movement rehearsed ahead; 0: a tree of options instead
@@ -112,7 +114,7 @@ class Brain:
         if self.planning:
             self.imagination.check(dopamine)
         if self.habit:
-            lesson = self.ganglia.taught * self.motor.credit(self.before[0].output, self.action)
+            lesson = dopamine * self.motor.credit(self.before[0].output, self.action)
             self.lessons.store(self.cue, lesson, True, self._moment(terminal, over))
 
     def _would(self, scenes: np.ndarray, outputs: List[np.ndarray]) -> List[np.ndarray]:
@@ -238,29 +240,54 @@ class Brain:
         return moment[:senses - 1], moment[senses:senses + memory], action, moment[-4:]
 
     def sleep(self) -> None:
-        """Consolidation. Remembered moments are lived again in no order. The reward is the
-        one felt then, but the surprise is today's, so the cortex learns from old experience
-        what it could not see at the time, and each lesson is kept as it is now understood."""
-        for _ in range(min(self.cfg.dreams, self.lessons.lasting.filled())):
-            slot, moment = self.lessons.dream(self.dreamer)
-            x, held, action, (felt, terminal, over, likely) = self._relived(moment)
-            later = None if terminal else self.lessons.after(slot)
-            if not terminal and (over or later is None):
-                continue  # what came next was never stored
-            value = 0.0
-            if later is not None:
-                after, holding = self._relived(later)[:2]
-                value = float(self.critic.sweep(after, holding).output[0])
-            acted = self._intend(x, held)
-            kinship = float(np.exp(min(self.motor.likelihood(acted.output, action) - likely, 0.0)))
-            dopamine = self.ganglia.relive((acted, self.critic.sweep(x, held)), action,
-                                           float(felt), value, bool(terminal), kinship)
-            if self.habit:
-                # Kept only as far as this self would still act that way, like the actor's share.
-                credit = self.motor.credit(acted.output, action)
-                self.lessons.rewrite(slot, kinship * self.ganglia.taught * credit)
+        """Consolidation. Remembered moments are lived again. The reward is the one felt
+        then, but the surprise is today's, so the cortex learns from old experience what it
+        could not see at the time, and each lesson is kept as it is now understood.
+
+        A dream may run backwards through the moments that led up to it, as replay does in
+        a sleeping hippocampus (Foster & Wilson 2006), so what came of them is carried back
+        to each, as far as this self would still have acted that way (``kinship``)."""
+        left = min(self.cfg.dreams, self.lessons.lasting.filled())
+        while left > 0:
+            slot, moment = self.lessons.dream(self.dreamer, self.cfg.vivid)
+            came = 0.0  # how much better than expected what followed this moment turned out
+            for _ in range(min(self.cfg.thread, left)):
+                left -= 1
+                carried = self._dream(slot, moment, came)
+                if carried is None:
+                    break
+                came = carried
+                slot = self.lessons.earlier(slot)
+                if slot is None:
+                    break
+                moment = self.lessons.moment(slot)
+                if self._relived(moment)[3][2]:  # that stretch of life ended before this one began
+                    break
         self.awake = 0
         self.slept += 1
+
+    def _dream(self, slot: int, moment: np.ndarray, came: float) -> Optional[float]:
+        """Live one remembered moment again. ``came`` is how much better than expected
+        what followed it turned out. Returns the same for this moment, or None if what
+        came next was never kept."""
+        x, held, action, (felt, terminal, over, likely) = self._relived(moment)
+        later = None if terminal else self.lessons.after(slot)
+        if not terminal and (over or later is None):
+            return None
+        value = 0.0
+        if later is not None:
+            after, holding = self._relived(later)[:2]
+            value = float(self.critic.sweep(after, holding).output[0])
+        acted = self._intend(x, held)
+        kinship = float(np.exp(min(self.motor.likelihood(acted.output, action) - likely, 0.0)))
+        dopamine = self.ganglia.relive((acted, self.critic.sweep(x, held)), action, float(felt),
+                                       value + self.cfg.ganglia.trace_decay * came, bool(terminal),
+                                       kinship)
+        if self.habit:
+            # Kept only as far as this self would still act that way, like the actor's share.
+            credit = self.motor.credit(acted.output, action)
+            self.lessons.rewrite(slot, kinship * dopamine * credit)
+        return kinship * dopamine
 
     def save(self, path: Union[str, Path]) -> None:
         """Write everything this brain has become to one file."""

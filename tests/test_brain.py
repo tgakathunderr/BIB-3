@@ -6,11 +6,12 @@ import pytest
 from arena.gates import steps_to_solve
 from arena.guardrails import scan_package
 from arena.loop import prediction_episode, run_episode
+from arena.protocol import MotorSpec, NerveSpec
 from arena.worlds import make_world
 from bib3 import BIB, BrainConfig
-from bib3.basal_ganglia import AdaptiveCoding, GangliaConfig, Plasticity, RewardScale, policy
+from bib3.basal_ganglia import GangliaConfig, Plasticity, RewardScale, policy
 from bib3.cortex.pc import PredictiveCortex
-from bib3.cerebellum import Cerebellum, CerebellumConfig, Imagined
+from bib3.cerebellum import Cerebellum, CerebellumConfig, Imagined, Range
 from bib3.curiosity import BlindNovelty, Novelty
 from bib3.imagination import Imagination
 from bib3.drives import GAIN, Drives
@@ -139,26 +140,6 @@ def test_reward_scale_gives_dopamine_a_common_size():
     a = [small(0.01 * r, False) for r in rewards]
     b = [large(100.0 * r, False) for r in rewards]
     assert np.allclose(a[100:], b[100:], rtol=1e-6)
-
-
-def test_adaptive_coding_gives_surprises_the_size_of_their_recent_spread():
-    faint, strong = AdaptiveCoding(200.0), AdaptiveCoding(200.0)
-    surprises = np.random.default_rng(1).normal(size=2_000)
-    a = np.array([faint(0.01 * d) for d in surprises])
-    b = np.array([strong(10.0 * d) for d in surprises])
-    assert np.allclose(a, b) and 0.7 < a[500:].std() < 1.3
-
-
-def test_adaptive_coding_is_off_unless_asked_for():
-    assert AdaptiveCoding(0.0)(0.003) == 0.003
-
-
-def test_a_dream_is_coded_on_the_waking_scale_without_moving_it():
-    coding = AdaptiveCoding(50.0)
-    for d in np.random.default_rng(2).normal(size=300):
-        coding(0.1 * d)
-    before = coding.spread
-    assert coding.read(0.2) == pytest.approx(0.2 / before) and coding.spread == before
 
 
 def test_policy_is_a_distribution_even_for_huge_preferences():
@@ -529,6 +510,45 @@ def test_sleep_keeps_each_lesson_as_it_is_now_understood():
     assert not np.allclose(brain.lessons.lasting.values[:8], before)
 
 
+def _remembering_corridors(thread, length=12, walks=1):
+    """A brain that remembers walking a corridor, rewarded only at its end."""
+    brain = BIB(BrainConfig(dreams=length * walks, thread=thread, habit=0.0)).plug(
+        NerveSpec(size=length), MotorSpec(size=2), 0)
+    for _ in range(walks):
+        for room in range(length):
+            cue, last = np.append(np.eye(length)[room], 1.0), float(room == length - 1)
+            moment = np.concatenate([cue, np.zeros(brain.held.size), [0.0], [last, last, last, -10.0]])
+            brain.lessons.store(cue, np.zeros(2), True, moment)
+    return brain
+
+
+def test_dreams_that_run_backwards_carry_a_reward_back_to_where_it_began():
+    def surprises(thread):
+        """How surprised each room's dream is, latest room first, when every room is worth nothing yet."""
+        brain, felt_by_room = _remembering_corridors(thread), []
+        brain.critic.sweep = lambda x, aside=None: type("Nothing", (), {"output": np.zeros(1)})()
+        brain.ganglia.relive = lambda before, action, felt, after, terminal, kinship: (
+            felt_by_room.append(felt + 0.99 * after) or felt_by_room[-1])
+        slots = iter(range(11, -1, -1))
+        brain.lessons.dream = lambda rng, vivid: (lambda i: (i, brain.lessons.moment(i)))(next(slots))
+        brain.sleep()
+        return felt_by_room
+    alone, threaded = surprises(1), surprises(12)
+    assert alone[0] == 1.0 and not any(alone[1:])  # each room alone knows only its own step
+    assert threaded[0] == 1.0 and all(a > b > 0 for a, b in zip(threaded, threaded[1:]))
+    assert threaded[11] == pytest.approx((0.99 * 0.8) ** 11)
+
+
+def test_a_thread_of_dreams_goes_back_only_to_where_its_episode_began():
+    brain = _remembering_corridors(thread=12, length=6, walks=2)
+    visited = []
+    brain.lessons.dream = lambda rng, vivid: (11, brain.lessons.moment(11))
+    brain._dream = lambda slot, moment, came: visited.append(slot) or 1.0
+    brain.sleep()
+    assert visited[:6] == [11, 10, 9, 8, 7, 6] and len(visited) == 12
+    assert 5 not in visited  # the episode before is another thread
+
+
 def test_dreams_do_not_age_the_brain():
     brain = _napless()
     age = (brain.ganglia.actor.ticks, brain.actor.core.ticks)
@@ -740,6 +760,16 @@ def test_a_foresight_lesion_imagines_nothing():
     brain = _brain(world, BrainConfig(foresight=0.0))
     run_episode(world, brain, learn=True)
     assert brain.cerebellum.ticks == 0
+
+
+def test_a_rare_reward_is_judged_at_its_own_size_rather_than_inflated():
+    faint, rare = Range(1_000.0), Range(1_000.0)
+    for tick in range(5_000):
+        faint(0.01)
+        rare(0.5 if tick % 50 == 0 else 0.0)
+    assert faint.read(0.01) == pytest.approx(1.0)
+    assert 0.9 < rare.read(0.5) < 1.2
+    assert rare.felt(1.0) == pytest.approx(rare.peak)
 
 
 def test_a_cerebellum_with_a_sense_of_scale_judges_faint_rewards_as_well_as_strong_ones():

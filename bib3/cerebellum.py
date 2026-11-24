@@ -22,7 +22,7 @@ from typing import Tuple
 
 import numpy as np
 
-from bib3.basal_ganglia import FORGETTING, AdaptiveCoding
+from bib3.basal_ganglia import FORGETTING
 from bib3.cortex.pc import FAN_IN, PredictiveCortex
 
 SEED_OFFSET = 4409
@@ -37,7 +37,31 @@ class CerebellumConfig:
     doubt: float = 0.999  # how slowly trust in the model follows its recent errors
     kept: int = 20_000  # moments remembered for rehearsal, oldest forgotten first
     rehearsals: int = 4  # remembered moments gone over again on each tick; lesion: 0
-    adaptive: float = 1_000.0  # ticks over which rewards are judged against their recent size; 0: none
+    adaptive: float = 1_000.0  # ticks for which a large reward sets the scale rewards are judged on; 0: none
+
+
+class Range:
+    """The size of the largest rewards met lately, fading as they pass from memory.
+    Rewards are judged against it, so faint rewards are learned as well as strong ones.
+    Judging against their usual size instead would turn each rare reward into a
+    surprise many times too large."""
+
+    def __init__(self, life: float) -> None:
+        self.life = life  # ticks for which a reward is remembered as the largest; 0: none
+        self.peak = 0.0
+
+    def __call__(self, reward: float) -> float:
+        """A reward on a scale that it also adjusts."""
+        if self.life:
+            self.peak = max(abs(reward), self.peak * (1.0 - 1.0 / self.life))
+        return self.read(reward)
+
+    def read(self, reward: float) -> float:
+        return reward / self.peak if self.life and self.peak > 0 else reward
+
+    def felt(self, judged):
+        """A judged reward back on the scale it was felt."""
+        return judged * self.peak if self.life and self.peak > 0 else judged
 
 
 @dataclass
@@ -78,7 +102,7 @@ class Cerebellum:
         self.memory = Rehearsal(cfg.kept, 2 * size + command + OUTCOMES)
         self.rng = rng
         # Rewards are judged on the scale of those met lately, so faint ones are learned too.
-        self.scale = AdaptiveCoding(cfg.adaptive)
+        self.scale = Range(cfg.adaptive)
         self.ticks = 0  # lessons taken, lived or rehearsed
         self.missed = 0.0  # recent size of its misses
         self.moved = 0.0  # recent size of the real changes it had to guess
@@ -92,11 +116,7 @@ class Cerebellum:
         """The senses are guessed as a change from now, since most of a scene stays put."""
         change = self.cortex.sweep(self._view(x, command)).output
         reward, ending = self.judge.sweep(np.concatenate([x, change])).output
-        return Imagined(x + change, self._felt(reward), float(np.clip(ending, 0.0, 1.0)))
-
-    def _felt(self, judged):
-        """A judged reward, back on the scale it was felt."""
-        return judged * self.scale.spread if self.scale.life and self.scale.square > 0 else judged
+        return Imagined(x + change, self.scale.felt(reward), float(np.clip(ending, 0.0, 1.0)))
 
     def fan(self, xs: np.ndarray, commands: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Imagine many actions from many scenes in one go. ``xs`` holds one scene per row
@@ -113,7 +133,7 @@ class Cerebellum:
         change = self.cortex.finish(drives.reshape(scenes * tried, -1))
         before = np.repeat(xs, tried, axis=0)
         outcome = self.judge.many(np.hstack([before, change]))
-        return ((before + change).reshape(scenes, tried, n), self._felt(outcome[:, 0]).reshape(scenes, tried),
+        return ((before + change).reshape(scenes, tried, n), self.scale.felt(outcome[:, 0]).reshape(scenes, tried),
                 np.clip(outcome[:, 1], 0.0, 1.0).reshape(scenes, tried))
 
     def _step(self, reading: np.ndarray) -> float:

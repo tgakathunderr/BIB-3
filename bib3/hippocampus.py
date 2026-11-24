@@ -195,11 +195,24 @@ class Hippocampus:
         agreement = float(np.linalg.norm(recalled)) / (spoken + 1e-12)
         return recalled * agreement * float(np.exp(-self.cfg.certainty * (1.0 - best)))
 
-    def dream(self, rng: np.random.Generator) -> Tuple[int, np.ndarray]:
+    def moment(self, slot: int) -> np.ndarray:
+        """The moment a lasting memory keeps."""
+        return self.lasting.scenes[slot].astype(np.float64)
+
+    def earlier(self, slot: int) -> Optional[int]:
+        """Where the moment before this one is kept, unless this is the oldest kept."""
+        oldest = self.lasting.count % self.lasting.slots if self.lasting.count > self.lasting.slots else 0
+        return None if slot == oldest else (slot - 1) % self.lasting.slots
+
+    def dream(self, rng: np.random.Generator, vivid: int = 1) -> Tuple[int, np.ndarray]:
         """A lasting memory chosen to be lived again: where it is kept, and the moment.
-        Any memory may come back, but recent ones come back most."""
-        age = int(self.lasting.filled() * rng.random() ** 2)
-        slot = (self.lasting.count - 1 - age) % self.lasting.slots
+        Any memory may come back, but recent ones come back most. Of ``vivid`` that come
+        to mind, the one that taught the most is lived: replay favours the moments that
+        mattered (Mattar & Daw 2018)."""
+        ages = (self.lasting.filled() * rng.random(vivid) ** 2).astype(int)
+        slots = (self.lasting.count - 1 - ages) % self.lasting.slots
+        taught = np.linalg.norm(self.lasting.values[slots], axis=1)
+        slot = int(slots[taught.argmax()])
         return slot, self.lasting.scenes[slot].astype(np.float64)
 
     def after(self, slot: int) -> Optional[np.ndarray]:

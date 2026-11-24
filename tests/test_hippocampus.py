@@ -90,3 +90,38 @@ def test_a_life_of_repeated_moments_still_recalls_them(landmarks):
     for cue in few:
         slots, match = _visit(memory, cue)
         assert len(slots) and match.max() == pytest.approx(1.0, abs=1e-5)
+
+
+def test_dreams_favour_the_moments_that_taught_most():
+    memory = Hippocampus(4, 2, 0, HippocampusConfig(slots=2_000), 3)
+    rng = np.random.default_rng(0)
+    for i in range(500):
+        lesson = np.full(2, 5.0 if i == 300 else 0.01)
+        memory.store(rng.normal(size=4), lesson, True, np.full(3, float(i)))
+
+    def lived(vivid):
+        dreamer = np.random.default_rng(1)
+        return sum(memory.dream(dreamer, vivid)[1][0] == 300 for _ in range(2_000))
+    assert lived(8) > 3 * lived(1)
+
+
+def test_a_dream_lived_alone_is_drawn_by_recency():
+    memory = Hippocampus(4, 2, 0, HippocampusConfig(slots=2_000), 3)
+    rng = np.random.default_rng(0)
+    for i in range(1_000):
+        memory.store(rng.normal(size=4), np.full(2, 1.0), True, np.full(3, float(i)))
+    dreamer = np.random.default_rng(2)
+    ages = [999 - memory.dream(dreamer)[1][0] for _ in range(3_000)]
+    assert np.median(ages) < 300
+
+
+def test_memory_can_be_followed_back_to_what_came_before():
+    memory = Hippocampus(4, 2, 0, HippocampusConfig(slots=6), 1)
+    rng = np.random.default_rng(0)
+    for i in range(9):  # the ring has gone round: moments 3 to 8 are kept
+        memory.store(rng.normal(size=4), np.zeros(2), True, np.array([float(i)]))
+    slot, seen = 8 % 6, []
+    while slot is not None:
+        seen.append(int(memory.moment(slot)[0]))
+        slot = memory.earlier(slot)
+    assert seen == [8, 7, 6, 5, 4, 3]

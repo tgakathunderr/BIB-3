@@ -40,7 +40,7 @@ def config(c: dict) -> BrainConfig:
                               **({"spans": tuple(c["spans"])} if "spans" in c else {}),
                               **{k: c[k] for k in ("rate", "settling") if k in c})
     extra = {"hidden": tuple(c["hidden"])} if "hidden" in c else {}
-    extra.update({k: c[k] for k in ("habit", "lessons", "sleep", "dreams", "foresight", "depth", "beyond", "vitals", "will", "vitality", "course", "paths") if k in c})
+    extra.update({k: c[k] for k in ("habit", "lessons", "sleep", "dreams", "foresight", "depth", "beyond", "vitals", "will", "vitality", "course", "paths", "thread", "vivid") if k in c})
     if "ganglia" in c:
         extra["ganglia"] = GangliaConfig(**c["ganglia"])
     if "cerebellum" in c:
@@ -62,7 +62,8 @@ def one(variant: str, c: dict, kind: str, name: str, seed: int) -> dict:
         b = BUDGETS[name]
         learning, held_out = make_world(name, seed, "train"), make_world(name, seed, "eval")
         result = train(learning, held_out, BIB(cfg).plug(learning.nerves, learning.motor, seed),
-                       b.steps, b.checkpoints, b.eval_episodes, b.final_episodes)
+                       c.get("steps", b.steps), c.get("checkpoints", b.checkpoints), b.eval_episodes,
+                       c.get("finals", b.final_episodes))
         score, seconds = result.final, result.seconds
         curve = [[int(step), round(float(value), 3)] for step, value in result.curve]
     return {"variant": variant, "name": name, "seed": seed, "score": round(score, 3),
