@@ -173,18 +173,21 @@ class PredictiveCortex:
         normed = centred / np.sqrt(centred.var(axis=1, keepdims=True) + self.NORM_EPS)
         return np.where(normed > 0, normed, self.LEAK * normed)
 
-    def finish(self, drives: np.ndarray) -> np.ndarray:
+    def finish(self, drives: np.ndarray, aside: np.ndarray = np.zeros(0)) -> np.ndarray:
         """Outputs for many moments at once, given each one's drive to the first layer.
-        The same sweep as ``sweep``, without the record that learning needs."""
+        The same sweep as ``sweep``, without the record that learning needs. ``aside`` is
+        what every one of these moments also hears from outside the cortex."""
         weights, biases = self.weights, self.biases
         stream = self._rates(drives)
         for w, b in zip(weights[1:-1], biases[1:-1]):
             stream = stream + self.gain * self._rates(stream @ w.T + b)
-        return stream @ weights[-1][:, :stream.shape[1]].T + biases[-1]
+        width = stream.shape[1]
+        out = stream @ weights[-1][:, :width].T + biases[-1]
+        return out + weights[-1][:, width:] @ aside if aside.size else out
 
-    def many(self, xs: np.ndarray) -> np.ndarray:
+    def many(self, xs: np.ndarray, aside: np.ndarray = np.zeros(0)) -> np.ndarray:
         """Outputs for many inputs at once, one per row."""
-        return self.finish(xs @ self.weights[0].T + self.biases[0])
+        return self.finish(xs @ self.weights[0].T + self.biases[0], aside)
 
     def _errors(self, activity: Activity, signal: np.ndarray) -> List[np.ndarray]:
         """Each layer's error for a pattern of output nudges, carried down by

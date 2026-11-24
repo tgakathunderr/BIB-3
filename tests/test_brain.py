@@ -8,7 +8,7 @@ from arena.guardrails import scan_package
 from arena.loop import prediction_episode, run_episode
 from arena.worlds import make_world
 from bib3 import BIB, BrainConfig
-from bib3.basal_ganglia import GangliaConfig, Plasticity, RewardScale, policy
+from bib3.basal_ganglia import AdaptiveCoding, GangliaConfig, Plasticity, RewardScale, policy
 from bib3.cortex.pc import PredictiveCortex
 from bib3.cerebellum import Cerebellum, CerebellumConfig, Imagined
 from bib3.curiosity import BlindNovelty, Novelty
@@ -139,6 +139,26 @@ def test_reward_scale_gives_dopamine_a_common_size():
     a = [small(0.01 * r, False) for r in rewards]
     b = [large(100.0 * r, False) for r in rewards]
     assert np.allclose(a[100:], b[100:], rtol=1e-6)
+
+
+def test_adaptive_coding_gives_surprises_the_size_of_their_recent_spread():
+    faint, strong = AdaptiveCoding(200.0), AdaptiveCoding(200.0)
+    surprises = np.random.default_rng(1).normal(size=2_000)
+    a = np.array([faint(0.01 * d) for d in surprises])
+    b = np.array([strong(10.0 * d) for d in surprises])
+    assert np.allclose(a, b) and 0.7 < a[500:].std() < 1.3
+
+
+def test_adaptive_coding_is_off_unless_asked_for():
+    assert AdaptiveCoding(0.0)(0.003) == 0.003
+
+
+def test_a_dream_is_coded_on_the_waking_scale_without_moving_it():
+    coding = AdaptiveCoding(50.0)
+    for d in np.random.default_rng(2).normal(size=300):
+        coding(0.1 * d)
+    before = coding.spread
+    assert coding.read(0.2) == pytest.approx(0.2 / before) and coding.spread == before
 
 
 def test_policy_is_a_distribution_even_for_huge_preferences():
@@ -591,7 +611,7 @@ class _Told:
 
 
 def _imagining(model, depth=2, proven=True):
-    mind = Imagination(model, lambda x: 0.0, lambda x, out: out, motor_for("discrete"),
+    mind = Imagination(model, lambda x: 0.0, lambda xs, outs: outs, motor_for("discrete"),
                        0.99, depth, 0)
     if proven:  # dopamine has borne its advice out
         mind.lean(np.zeros(3), np.zeros(3))
@@ -623,6 +643,84 @@ def test_imagination_looks_further_than_one_action_ahead():
     assert _imagining(_Hidden(), depth=2).lean(np.zeros(2), np.zeros(2)).argmax() == 0
 
 
+def test_imagination_asks_the_actor_only_about_scenes_it_will_act_in():
+    asked = []
+
+    def intent(scenes, wants):
+        asked.extend(scenes)
+        return wants
+
+    motor = motor_for("continuous")
+    mind = Imagination(_Told(), lambda x: 0.0, intent, motor, 0.99, 2, 0)
+    mind.lean(np.zeros(3), np.zeros(1))
+    assert len(asked) == len(motor.options(np.zeros(1), np.random.default_rng(0)))
+
+
+def test_an_intended_movement_stays_within_reach_however_strong_the_drive():
+    motor, rng = motor_for("continuous"), np.random.default_rng(0)
+    drive = np.array([50.0, -50.0, 0.2])
+    assert np.all(np.abs(motor.choose(drive, False, rng)) <= 1.0)
+    assert motor.choose(drive, False, rng)[2] == pytest.approx(np.tanh(0.2))
+
+
+def test_exploring_near_the_edge_of_reach_credits_no_direction_by_itself():
+    motor, rng = motor_for("continuous"), np.random.default_rng(0)
+    drive = np.array([1.5])
+    credits = [motor.credit(drive, motor.choose(drive, True, rng))[0] for _ in range(20_000)]
+    assert abs(np.mean(credits)) < 0.01 * np.std(credits)
+
+
+def test_a_movement_credits_the_drive_towards_what_was_done():
+    motor = motor_for("continuous")
+    assert motor.credit(np.zeros(1), np.array([0.5]))[0] > 0
+    assert motor.credit(np.zeros(1), np.array([-0.5]))[0] < 0
+
+
+def test_a_saturated_drive_is_hardly_moved_by_what_was_done():
+    motor = motor_for("continuous")
+    free = abs(motor.credit(np.zeros(1), np.array([-0.5]))[0])
+    held = abs(motor.credit(np.array([6.0]), np.array([0.5]))[0])
+    assert held < 0.01 * free
+
+
+class _Track(_Told):
+    """A body on a line that each movement shifts; reward grows nearer the mark at 2."""
+
+    def imagine(self, x, command):
+        after = x + 0.5 * command
+        return Imagined(after, -abs(float(after[0]) - 2.0), 0.0)
+
+
+def _rehearsing(model=None):
+    return Imagination(model or _Track(), lambda x: 0.0, lambda xs, outs: outs,
+                       motor_for("continuous"), 0.99, 3, 0, course=10, paths=64, size=1)
+
+
+def test_rehearsing_courses_of_movement_finds_the_way_to_a_distant_mark():
+    mind = _rehearsing()
+    for _ in range(5):
+        planned = mind.rehearse(np.zeros(1), np.zeros(1))
+    assert planned[0] > 0.5 and np.all(np.abs(mind.plan) <= 1.0)
+
+
+def test_a_rested_mind_forgets_the_course_it_planned():
+    mind = _rehearsing()
+    mind.rehearse(np.zeros(1), np.zeros(1))
+    mind.rest()
+    assert mind.plan.shape == (10, 1) and not mind.plan.any()
+
+
+def test_a_moving_brain_follows_a_rehearsed_course_as_far_as_its_cerebellum_is_trusted():
+    world = make_world("pendulum", 0, "train")
+    brain = _brain(world)
+    brain.imagination.rehearse = lambda x, intended: np.array([0.8])
+    brain.cerebellum = _Told(trust=0.5)
+    acted = brain.actor.sweep(np.zeros(3), brain.working.reading)
+    acted.output = np.zeros(1)
+    planned = brain._plan(np.zeros(3), acted, True)
+    assert np.tanh(planned.output[0]) == pytest.approx(0.4)
+
+
 def test_a_movement_leans_towards_the_better_of_the_movements_tried():
     motor, out = motor_for("continuous"), np.zeros(2)
     options = [np.array([1.0, 0.0]), np.array([-1.0, 0.0])]
@@ -642,6 +740,22 @@ def test_a_foresight_lesion_imagines_nothing():
     brain = _brain(world, BrainConfig(foresight=0.0))
     run_episode(world, brain, learn=True)
     assert brain.cerebellum.ticks == 0
+
+
+def test_a_cerebellum_with_a_sense_of_scale_judges_faint_rewards_as_well_as_strong_ones():
+    def judged(size):
+        model = Cerebellum(4, 2, 0, CerebellumConfig(adaptive=1000.0))
+        rng = np.random.default_rng(0)
+        for _ in range(3000):
+            x, a = rng.normal(size=4), int(rng.integers(2))
+            after = x.copy()
+            after[a] += 2.0
+            model.learn(x, np.eye(2)[a], after, size * a, False)
+        alone = [model.imagine(np.zeros(4), np.eye(2)[a]).reward for a in range(2)]
+        fanned = model.fan(np.zeros((1, 4)), np.eye(2)[None])[1][0]
+        assert np.allclose(alone, fanned)
+        return np.array(alone) / size
+    assert np.allclose(judged(0.01), judged(1.0), atol=0.05)
 
 
 def test_rehearsal_teaches_the_cerebellum_more_from_the_same_experience():

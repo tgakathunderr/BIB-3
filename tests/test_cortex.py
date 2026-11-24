@@ -128,3 +128,11 @@ def test_silent_inputs_are_skipped_without_changing_what_the_cortex_does():
     expected = cortex.weights[0] + 0.1 * cortex.tags(activity, signal).weights[0]
     cortex.learn(activity, signal, 0.1, 0.0)
     assert np.allclose(cortex.weights[0], expected)
+
+
+def test_many_moments_at_once_give_what_one_at_a_time_gives():
+    rng = np.random.default_rng(5)
+    cortex = PredictiveCortex(6, (16, 16), 3, rng, aside=4)
+    xs, held = rng.normal(size=(9, 6)), rng.normal(size=4)
+    alone = np.array([cortex.sweep(x, held).output for x in xs])
+    assert np.allclose(cortex.many(xs, held), alone)

@@ -22,6 +22,8 @@ from arena.loop import train
 from arena.runner import BUDGETS, REPORTS
 from arena.worlds import make_world
 from bib3 import BIB, BrainConfig
+from bib3.basal_ganglia import GangliaConfig
+from bib3.cerebellum import CerebellumConfig
 from bib3.context import ContextConfig
 from bib3.forecast import ForecastConfig
 from bib3.hippocampus import HippocampusConfig, Store
@@ -38,7 +40,11 @@ def config(c: dict) -> BrainConfig:
                               **({"spans": tuple(c["spans"])} if "spans" in c else {}),
                               **{k: c[k] for k in ("rate", "settling") if k in c})
     extra = {"hidden": tuple(c["hidden"])} if "hidden" in c else {}
-    extra.update({k: c[k] for k in ("habit", "lessons", "sleep", "dreams", "foresight", "depth", "beyond", "vitals", "will", "vitality") if k in c})
+    extra.update({k: c[k] for k in ("habit", "lessons", "sleep", "dreams", "foresight", "depth", "beyond", "vitals", "will", "vitality", "course", "paths") if k in c})
+    if "ganglia" in c:
+        extra["ganglia"] = GangliaConfig(**c["ganglia"])
+    if "cerebellum" in c:
+        extra["cerebellum"] = CerebellumConfig(**c["cerebellum"])
     return BrainConfig(forecast=forecast, memory=c.get("m", 4), held=MemoryConfig(**c.get("held", {})),
                        **extra)
 
@@ -47,6 +53,7 @@ def one(variant: str, c: dict, kind: str, name: str, seed: int) -> dict:
     cfg = config(c)
     if "direct" in c:  # memories searched one by one before landmarks are used
         Store.DIRECT = c["direct"]
+    curve: list = []
     if kind == "family":
         probes.BIB = lambda: BIB(cfg)
         row = probes.run_probe(name, seed)
@@ -57,8 +64,9 @@ def one(variant: str, c: dict, kind: str, name: str, seed: int) -> dict:
         result = train(learning, held_out, BIB(cfg).plug(learning.nerves, learning.motor, seed),
                        b.steps, b.checkpoints, b.eval_episodes, b.final_episodes)
         score, seconds = result.final, result.seconds
+        curve = [[int(step), round(float(value), 3)] for step, value in result.curve]
     return {"variant": variant, "name": name, "seed": seed, "score": round(score, 3),
-            "seconds": int(seconds)}
+            "seconds": int(seconds), **({"curve": curve} if curve else {})}
 
 
 def main() -> None:

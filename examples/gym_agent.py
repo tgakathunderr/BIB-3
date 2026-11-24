@@ -4,6 +4,7 @@
     python examples/gym_agent.py CartPole-v1 50000
 
 The brain is told only how many numbers it senses and how many actions it has.
+Continuous movements come out between -1 and 1 and are scaled to the box's range.
 """
 import sys
 
@@ -25,7 +26,8 @@ def main() -> None:
     for _ in range(steps):
         action = agent.act(obs, reward)
         if continuous:
-            action = np.clip(action, env.action_space.low, env.action_space.high)
+            low, high = env.action_space.low, env.action_space.high
+            action = low + (np.clip(action, -1.0, 1.0) + 1.0) * (high - low) / 2.0
         obs, reward, terminal, truncated, _ = env.step(action)
         total += reward
         if terminal or truncated:

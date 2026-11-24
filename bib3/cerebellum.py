@@ -22,7 +22,7 @@ from typing import Tuple
 
 import numpy as np
 
-from bib3.basal_ganglia import FORGETTING
+from bib3.basal_ganglia import FORGETTING, AdaptiveCoding
 from bib3.cortex.pc import FAN_IN, PredictiveCortex
 
 SEED_OFFSET = 4409
@@ -37,6 +37,7 @@ class CerebellumConfig:
     doubt: float = 0.999  # how slowly trust in the model follows its recent errors
     kept: int = 20_000  # moments remembered for rehearsal, oldest forgotten first
     rehearsals: int = 4  # remembered moments gone over again on each tick; lesion: 0
+    adaptive: float = 1_000.0  # ticks over which rewards are judged against their recent size; 0: none
 
 
 @dataclass
@@ -76,6 +77,8 @@ class Cerebellum:
         self.judge = PredictiveCortex(2 * size, cfg.hidden, OUTCOMES, rng)
         self.memory = Rehearsal(cfg.kept, 2 * size + command + OUTCOMES)
         self.rng = rng
+        # Rewards are judged on the scale of those met lately, so faint ones are learned too.
+        self.scale = AdaptiveCoding(cfg.adaptive)
         self.ticks = 0  # lessons taken, lived or rehearsed
         self.missed = 0.0  # recent size of its misses
         self.moved = 0.0  # recent size of the real changes it had to guess
@@ -89,7 +92,11 @@ class Cerebellum:
         """The senses are guessed as a change from now, since most of a scene stays put."""
         change = self.cortex.sweep(self._view(x, command)).output
         reward, ending = self.judge.sweep(np.concatenate([x, change])).output
-        return Imagined(x + change, float(reward), float(np.clip(ending, 0.0, 1.0)))
+        return Imagined(x + change, self._felt(reward), float(np.clip(ending, 0.0, 1.0)))
+
+    def _felt(self, judged):
+        """A judged reward, back on the scale it was felt."""
+        return judged * self.scale.spread if self.scale.life and self.scale.square > 0 else judged
 
     def fan(self, xs: np.ndarray, commands: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Imagine many actions from many scenes in one go. ``xs`` holds one scene per row
@@ -106,7 +113,7 @@ class Cerebellum:
         change = self.cortex.finish(drives.reshape(scenes * tried, -1))
         before = np.repeat(xs, tried, axis=0)
         outcome = self.judge.many(np.hstack([before, change]))
-        return ((before + change).reshape(scenes, tried, n), outcome[:, 0].reshape(scenes, tried),
+        return ((before + change).reshape(scenes, tried, n), self._felt(outcome[:, 0]).reshape(scenes, tried),
                 np.clip(outcome[:, 1], 0.0, 1.0).reshape(scenes, tried))
 
     def _step(self, reading: np.ndarray) -> float:
@@ -125,7 +132,8 @@ class Cerebellum:
         self.cortex.learn(guess, miss, step, FORGETTING * step)
         judged = self.judge.sweep(np.concatenate([x, change]))
         step = self._step(judged.reading)
-        self.judge.learn(judged, outcome - judged.output, step, FORGETTING * step)
+        aim = np.array([self.scale.read(float(outcome[0])), outcome[1]])
+        self.judge.learn(judged, aim - judged.output, step, FORGETTING * step)
         return miss
 
     def _rehearse(self) -> None:
@@ -137,6 +145,7 @@ class Cerebellum:
               ended: bool) -> None:
         """Compare the guess for the last action with what really followed, then rehearse."""
         change, outcome = after - x, np.array([reward, float(ended)])
+        self.scale(reward)
         miss = self._teach(x, command, change, outcome)
         # Trust is earned on fresh experience only: rehearsed moments are already half known.
         keep = self.cfg.doubt

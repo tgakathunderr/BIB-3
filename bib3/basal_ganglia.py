@@ -41,6 +41,7 @@ class GangliaConfig:
     settling: float = 20_000.0  # ticks for cortical plasticity to halve
     curiosity: float = 0.03  # strength of novelty as a reward, at birth
     dopamine_gain: float = 1.0  # lesion: 0 silences the broadcast
+    adaptive: float = 0.0  # ticks over which the actor's sense of the range of surprise is kept; 0: none
     frozen_cortex: bool = False  # lesion: only the final synapses stay plastic
 
 
@@ -65,6 +66,37 @@ class RewardScale:
             self.ret = 0.0
         std = np.sqrt(self.m2 / (self.n - 1)) if self.n > 1 else 0.0
         return reward / std if std > 1e-8 else reward
+
+
+class AdaptiveCoding:
+    """Dopamine neurons code a surprise relative to the range of surprises met lately
+    (Tobler, Fiorillo & Schultz 2005), so a world of faint rewards teaches action as
+    quickly as one of strong rewards. ``life`` is how many ticks that sense of range
+    spans; with no life a surprise is passed on as it is."""
+
+    def __init__(self, life: float) -> None:
+        self.life = life
+        self.ticks = 0
+        self.square = 0.0
+
+    @property
+    def spread(self) -> float:
+        return float(np.sqrt(self.square))
+
+    def read(self, dopamine: float) -> float:
+        """A surprise on the present scale, which it leaves as it was."""
+        if not self.life or self.square <= 0.0:
+            return dopamine
+        return dopamine / self.spread
+
+    def __call__(self, dopamine: float) -> float:
+        """A surprise on a scale that it also adjusts."""
+        if not self.life:
+            return dopamine
+        self.ticks += 1
+        keep = 1.0 - 1.0 / min(self.ticks, self.life)
+        self.square = keep * self.square + (1.0 - keep) * dopamine ** 2
+        return self.read(dopamine)
 
 
 FORGETTING = 0.01  # how fast synapses fade, relative to each step
@@ -146,6 +178,8 @@ class BasalGanglia:
         self.motor = motor
         self.scale = RewardScale(cfg.gamma)
         self.felt = 0.0  # the last reward as dopamine heard it
+        self.coding = AdaptiveCoding(cfg.adaptive)
+        self.taught = 0.0  # the last surprise as the actor heard it
         fade = cfg.gamma * cfg.trace_decay
         self.actor = Plasticity(actor, fade, cfg.rate, cfg.actor_caution, cfg.frozen_cortex,
                                 cfg.settling)
@@ -178,7 +212,7 @@ class BasalGanglia:
         acted, valued = before
         ages = [(p.ticks, p.cortex.core.ticks) for p in (self.actor, self.critic)]
         dopamine = self._dopamine(valued, felt, after_value, terminal)
-        self._teach(acted, valued, action, dopamine, kinship)
+        self._teach(acted, valued, action, dopamine, kinship, dreaming=True)
         for pathway, (age, core) in zip((self.actor, self.critic), ages):
             pathway.reset()
             pathway.ticks, pathway.cortex.core.ticks = age, core
@@ -190,8 +224,10 @@ class BasalGanglia:
         return self.cfg.dopamine_gain * (felt + future - float(valued.output[0]))
 
     def _teach(self, acted: Activity, valued: Activity, action: Move, dopamine: float,
-               share: float = 1.0) -> None:
+               share: float = 1.0, dreaming: bool = False) -> None:
+        """A dream is heard on the waking scale of surprise and does not change it."""
         self.critic.apply(valued, np.ones(1), dopamine)
+        self.taught = self.coding.read(dopamine) if dreaming else self.coding(dopamine)
         chosen = self.motor.credit(acted.output, action)
-        leak = self.cfg.leak * min(abs(dopamine), 1.0) * self.motor.strength(acted.output, action)
-        self.actor.apply(acted, chosen, share * dopamine, -share * leak)
+        leak = self.cfg.leak * min(abs(self.taught), 1.0) * self.motor.strength(acted.output, action)
+        self.actor.apply(acted, chosen, share * self.taught, -share * leak)

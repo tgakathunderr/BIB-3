@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Optional, Tuple, Union
+from typing import List, Optional, Tuple, Union
 
 import numpy as np
 
@@ -41,6 +41,8 @@ class BrainConfig:
     dreams: int = 1_000  # moments lived again in one sleep
     foresight: float = 10.0  # how strongly imagined outcomes speak to action; lesion: 0
     depth: int = 3  # actions imagined ahead
+    course: int = 20  # ticks of continuous movement rehearsed ahead; 0: a tree of options instead
+    paths: int = 64  # courses of movement rehearsed at once
     beyond: float = 0.0  # weight of the critic's value past the last imagined step; the far view is the cortex's
     cerebellum: CerebellumConfig = field(default_factory=CerebellumConfig)
     vitals: bool = True  # heed the senses a body marks as its own state; lesion: False
@@ -85,7 +87,7 @@ class Brain:
         self.cerebellum = Cerebellum(nerves.size, motor.size, seed, cfg.cerebellum)
         self.imagination = Imagination(self.cerebellum, self._value, self._would, self.motor,
                                        cfg.ganglia.gamma, cfg.depth, seed + IMAGINING_SEED,
-                                       cfg.beyond)
+                                       cfg.beyond, cfg.course, cfg.paths, motor.size)
         self.dreamer = np.random.default_rng(seed + DREAM_SEED)
         self.awake = 0  # ticks of learning since the last sleep
         self.slept = 0
@@ -110,15 +112,15 @@ class Brain:
         if self.planning:
             self.imagination.check(dopamine)
         if self.habit:
-            lesson = dopamine * self.motor.credit(self.before[0].output, self.action)
+            lesson = self.ganglia.taught * self.motor.credit(self.before[0].output, self.action)
             self.lessons.store(self.cue, lesson, True, self._moment(terminal, over))
 
-    def _would(self, scene: np.ndarray, output: np.ndarray) -> np.ndarray:
-        """What the actor would want in an imagined scene. A choice among fixed actions
+    def _would(self, scenes: np.ndarray, outputs: List[np.ndarray]) -> List[np.ndarray]:
+        """What the actor would want in each imagined scene. A choice among fixed actions
         needs no new answer, since the same ones are open everywhere."""
         if self.discrete:
-            return output
-        return self.actor.sweep(scene, self.working.reading).output
+            return outputs
+        return list(self.actor.many(scenes, self.working.reading))
 
     def _foresee(self, after: np.ndarray, ended: bool) -> None:
         """The cerebellum learns what the last action led to."""
@@ -134,8 +136,16 @@ class Brain:
         return acted
 
     def _plan(self, x: np.ndarray, acted: Activity, learn: bool) -> Activity:
-        """Lean towards the actions imagination expects to turn out best."""
-        if self.planning and self.cerebellum.trust > 0 and (learn or self.imagination.skill > 0):
+        """Lean towards the actions imagination expects to turn out best. A rehearsed course
+        of movement is followed as far as the cerebellum is trusted."""
+        trust = self.cerebellum.trust
+        if not self.planning or trust <= 0:
+            return acted
+        if self.imagination.rehearses:
+            intended = self.motor.intend(acted.output)
+            planned = self.imagination.rehearse(x, intended)
+            acted.output = self.motor.drive(intended + trust * (planned - intended))
+        elif learn or self.imagination.skill > 0:
             acted.output = acted.output + self.planning * self.imagination.lean(x, acted.output)
         return acted
 
@@ -196,6 +206,7 @@ class Brain:
             if obs is not None:
                 self._foresee(self.norm(np.asarray(obs, dtype=np.float64)), final)
         self.before = None
+        self.imagination.rest()
         self.drives.rest()
         self.vitality.rest()
         self.foresight.rest()
@@ -247,7 +258,7 @@ class Brain:
             if self.habit:
                 # Kept only as far as this self would still act that way, like the actor's share.
                 credit = self.motor.credit(acted.output, action)
-                self.lessons.rewrite(slot, kinship * dopamine * credit)
+                self.lessons.rewrite(slot, kinship * self.ganglia.taught * credit)
         self.awake = 0
         self.slept += 1
 

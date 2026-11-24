@@ -145,7 +145,10 @@ class Series(_Body):
 
 
 class Agent(_Body):
-    """Acts in any world that shows it numbers and pays it rewards."""
+    """Acts in any world that shows it numbers and pays it rewards. With ``continuous``
+    it moves a vector of ``actions`` values, each meant to lie between -1 and 1 (while
+    learning, a movement may stray past the limit: hold it there); scale them to the
+    range your world uses."""
 
     def __init__(self, senses: int, actions: int, continuous: bool = False,
                  mind: Optional[Mind] = None) -> None:
