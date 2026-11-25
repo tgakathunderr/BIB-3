@@ -98,3 +98,8 @@ Reviewed and changed after these runs, none of it touching what they measured: m
 flight are let go on loading, no striatum is built without kept moments, one threshold for wide senses, more tests.
 Step 1 (say 10 against control, Space Invaders 904-907 at 100,000 steps) and step 3 (Pong 905-907, survival 905 and 906,
 cartpole 900, striatum against control) are run next, from the committed brain.
+Reroute 822 came in at 0.516 for say 10, so its three-seed mean is 0.565 against control's 0.537.
+Correction to the message of commit 20373b0: bandit, acrobot and spirals were checked at say 30 only, not at 10.
+Cut before running, to save hours: step 3 is Pong 905-907 and survival 905 (both variants), cartpole 900 (striatum only; the
+earlier brain held 500 there), and bandit, spirals and acrobot 900-901 (striatum only; control ran above). Damage is called if
+Pong's or survival's mean falls by more than 10% of control's lead over random, or any other world falls below its floor.
