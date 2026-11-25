@@ -103,3 +103,32 @@ Correction to the message of commit 20373b0: bandit, acrobot and spirals were ch
 Cut before running, to save hours: step 3 is Pong 905-907 and survival 905 (both variants), cartpole 900 (striatum only; the
 earlier brain held 500 there), and bandit, spirals and acrobot 900-901 (striatum only; control ran above). Damage is called if
 Pong's or survival's mean falls by more than 10% of control's lead over random, or any other world falls below its floor.
+
+## Confirmation at full length (reports/phase4_striatum_confirm.jsonl), Space Invaders 100,000 steps, fresh seeds 904-907
+striatum 19.4 (21.9, 19.9, 16.0, 20.0), control 11.6 (13.9, 7.7, 17.7, 7.2). Share 0.77: better than control, short of 0.8.
+It plateaus: no better at 100,000 steps than at 40,000. Damage checks at say 10: Pong 905-907 9.3 against control's 7.7,
+bandit 0.786, spirals 0.997, acrobot -87.1 (control -88.4). Survival and cartpole still running.
+Next: what limits the plateau, looked for with the scratch prototype at 100,000 steps on seeds 911 and 912, eight variants.
+The first run of that prototype round was thrown away: the senses were stored as whole numbers and the Arena rescales them.
+Damage checks at say 10, finished: cartpole 500 (seed 900), Pong 905-907 9.33 against control's 7.71, survival 905 below.
+Prototype at 100,000 steps, seeds 911 and 912 (batch every tick, sleeping every 2,000 ticks, softmax 10): as in the brain
+22.6 20.1; greedy 25.2 20.7; steps that shrink with age 23.0 26.7; the judge copied once a night and the quick synapses
+speaking 25.9 28.8; a little fading 25.5 (912 unfinished); width 256 23.3 (912 unfinished).
+So the judge becomes the self that fell asleep, as first designed. Tried next, planned before running: the new judge on Space
+Invaders 904-907 at 100,000 steps against 19.4, and grid and reroute 820-822 against 0.944 and 0.565 (settling judge, say 10).
+It is kept if Space Invaders' mean is higher and neither family falls by more than 0.05. A final confirmation is then run once
+on seeds nobody has used, 913-916.
+Survival 905: striatum 170.8, control 144.3. No damage at say 10 anywhere checked.
+Voices at test time (Space Invaders 905, settling judge, after 40,000 steps, 25 episodes each): full 15.9, values only 17.4,
+no plan 16.8, no habit 18.8, no actor 19.5, values three times as loud 19.6, actor and habit only 4.3, no values 4.7. The
+second seed and the 80,000-step reading were stopped to free memory.
+The night judge with quick synapses speaking: grid 0.607 0.937 0.961 (820-822), mean 0.835, which fails its rule.
+Next, planned before running: the night judge with settled synapses speaking (settling 0.005), same rule, grid and reroute
+first, then Space Invaders.
+Night judge with settled speakers: grid 0.885 0.965 0.990 (mean 0.947; control 0.936), reroute 0.586 0.588 0.587 (mean 0.587;
+control 0.537). Prototype at 100,000 steps: 27.6 25.9 (911, 912). The families half of the rule passes.
+Night judge with quick synapses speaking, Space Invaders 904-907 at 100,000 steps (reports/phase4_judge.jsonl): 21.0 (18.7,
+21.7, 22.5, 21.3), share 0.85, against 19.4 for the settling judge. It fails on grid 820 as noted. The settled speakers' run on
+the same seeds is in progress.
+Planned for the benchmark, before it runs: seeds 0 and 1 on every world first, then seed 2 on every world. Seed 2 is reported
+only if it finishes on every world; nothing is dropped because of its score.

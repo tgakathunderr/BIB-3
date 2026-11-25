@@ -7,13 +7,14 @@ it depends only on what the action led to and on the best that could be done fro
 there. So every remembered moment can teach it, again and again, and experience goes
 much further.
 
-It learns only in sleep, from batches of remembered moments, and at two speeds
-(Benna & Fusi 2016). Quick synapses change with every batch, and settled ones slowly
-take on what the quick ones keep saying. The settled ones judge what came next, so
-the judge hardly moves while the values do, and they are what speaks to action, so
-one restless batch does not sway it. They speak as far as dopamine has borne them
-out (``Standing``), for in a world where what matters is out of sight, what an action
-is worth cannot be told from what is sensed.
+It learns only in sleep, from batches of remembered moments. What came next is judged
+by the self that fell asleep, so the judge holds still all night while the values move,
+and each night sees one step further than the last. Synapses learn at two speeds (Benna
+& Fusi 2016): quick ones change with every batch, and settled ones slowly take on what
+the quick ones keep saying. Waking life hears the settled ones, so no one restless batch
+sways it. They speak as far as dopamine has borne them out (``Standing``), for in a
+world where what matters is out of sight, what an action is worth cannot be told from
+what is sensed.
 """
 from __future__ import annotations
 
@@ -65,11 +66,12 @@ class Striatum:
 
     def sleep(self, memory: Hippocampus, awake: int) -> None:
         """Go over what is remembered, as much as ``awake`` ticks of life call for."""
+        judge = self.cortex.still()
         for _ in range(int(self.cfg.replays * awake / self.cfg.batch)):
             slots = memory.followed(self.rng, self.cfg.batch)
             if len(slots):
                 self._relive(memory.moments(slots),
-                             memory.moments((slots + 1) % memory.lasting.slots))
+                             memory.moments((slots + 1) % memory.lasting.slots), judge)
                 self._settle()
 
     def _settle(self) -> None:
@@ -83,7 +85,7 @@ class Striatum:
         start = self.senses + 1
         return moments[:, :self.senses], moments[:, start:start + self.held]
 
-    def _relive(self, moments: np.ndarray, after: np.ndarray) -> None:
+    def _relive(self, moments: np.ndarray, after: np.ndarray, judge: PredictiveCortex) -> None:
         """One batch of remembered moments, and what came after each."""
         terminal, over = moments[:, -3] > 0, moments[:, -2] > 0
         known = terminal | ~over  # time ran out on the rest, so their sequel was never lived
@@ -92,7 +94,7 @@ class Striatum:
         moments, after, terminal = moments[known], after[known], terminal[known]
         rows = np.arange(len(moments))
         best = self.cortex.sweeps(*self._scene(after)).output.argmax(axis=1)
-        future = self.settled.sweeps(*self._scene(after)).output[rows, best]
+        future = judge.sweeps(*self._scene(after)).output[rows, best]
         aim = moments[:, -4] + self.gamma * ~terminal * future
         seen = self.cortex.sweeps(*self._scene(moments))
         did = moments[:, -5].astype(int)

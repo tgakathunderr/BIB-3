@@ -111,7 +111,7 @@ def _memory(slots=4096):
 
 def test_dreams_teach_what_each_action_is_worth_whatever_the_body_was_doing():
     """The walks were random, so only their consequences can say that right is better."""
-    memory, striatum = _memory(), Striatum(ROOMS, 2, 2, 0, StriatumConfig(rate=0.003, settling=0.02), 0.9)
+    memory, striatum = _memory(), Striatum(ROOMS, 2, 2, 0, StriatumConfig(rate=0.003), 0.9)
     _corridor(memory)
     for _ in range(20):
         striatum.sleep(memory, 500)
@@ -133,7 +133,7 @@ def test_a_moment_whose_sequel_was_never_lived_teaches_nothing():
 
 
 def test_a_moment_that_ended_things_teaches_even_though_nothing_followed():
-    memory, striatum = _memory(), Striatum(ROOMS, 2, 2, 0, StriatumConfig(rate=0.003, settling=0.02), 0.9)
+    memory, striatum = _memory(), Striatum(ROOMS, 2, 2, 0, StriatumConfig(rate=0.003), 0.9)
     end = np.concatenate([np.eye(ROOMS)[0], [1.0], np.zeros(2), [RIGHT], [1.0, 1.0, 1.0, 0.0]])
     for _ in range(64):
         memory.store(np.append(np.eye(ROOMS)[0], 1.0), np.zeros(2), True, end)
@@ -160,7 +160,7 @@ def test_an_empty_memory_teaches_nothing():
     assert np.array_equal(before, striatum.worth(np.eye(ROOMS)[0], np.zeros(2)))
 
 
-def test_settled_synapses_follow_the_quick_ones_slowly():
+def test_settled_synapses_follow_the_quick_ones_slowly_and_are_the_ones_that_speak():
     memory, striatum = _memory(), Striatum(ROOMS, 2, 2, 0, StriatumConfig(replays=1.0), gamma=0.9)
     _corridor(memory)
     born = [w.copy() for w in striatum.settled.weights]
@@ -168,6 +168,26 @@ def test_settled_synapses_follow_the_quick_ones_slowly():
     quick = sum(np.abs(w - b).sum() for w, b in zip(striatum.cortex.weights, born))
     settled = sum(np.abs(w - b).sum() for w, b in zip(striatum.settled.weights, born))
     assert 0 < settled < 0.05 * quick
+    x, held = np.eye(ROOMS)[0], np.zeros(2)
+    assert np.array_equal(striatum.worth(x, held), striatum.settled.sweep(x, held).output)
+
+
+def test_the_judge_is_the_self_that_fell_asleep_and_holds_still_all_night():
+    """Every moment leads to the same one, so within a night its worth must settle on what
+    was thought of that moment before the night, and go no further."""
+    memory, striatum = _memory(), Striatum(ROOMS, 2, 2, 0, StriatumConfig(rate=0.003), gamma=0.9)
+    loop = np.concatenate([np.eye(ROOMS)[0], [1.0], np.zeros(2), [RIGHT], [1.0, 0.0, 0.0, 0.0]])
+    for _ in range(64):
+        memory.store(np.append(np.eye(ROOMS)[0], 1.0), np.zeros(2), True, loop)
+
+    def worth():
+        return striatum.cortex.sweep(np.eye(ROOMS)[0], np.zeros(2)).output
+    for _ in range(3):
+        before = worth()
+        striatum.sleep(memory, 1_500)
+        best = int(worth().argmax())
+        assert best == RIGHT
+        assert worth()[RIGHT] == pytest.approx(1.0 + 0.9 * before[RIGHT], abs=0.15)
 
 
 def test_the_newest_moment_is_not_joined_to_the_oldest():
