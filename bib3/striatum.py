@@ -1,0 +1,101 @@
+"""Striatum: what each open action is worth, learned in sleep.
+
+Striatal neurons carry the worth of single actions (Samejima et al. 2005). The
+critic can only say how a moment turned out for the self that was living it. What an
+action is worth can be learned from any life, whatever the body meant to do, because
+it depends only on what the action led to and on the best that could be done from
+there. So every remembered moment can teach it, again and again, and experience goes
+much further.
+
+It learns only in sleep, from batches of remembered moments, and at two speeds
+(Benna & Fusi 2016). Quick synapses change with every batch, and settled ones slowly
+take on what the quick ones keep saying. The settled ones judge what came next, so
+the judge hardly moves while the values do, and they are what speaks to action, so
+one restless batch does not sway it. They speak as far as dopamine has borne them
+out (``Standing``), for in a world where what matters is out of sight, what an action
+is worth cannot be told from what is sensed.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Optional, Tuple
+
+import numpy as np
+
+from bib3.cortex.gain import Replay
+from bib3.cortex.pc import Core, PredictiveCortex
+from bib3.hippocampus import Hippocampus
+from bib3.standing import Standing
+
+SEED_OFFSET = 7207
+LIMIT = 1.0  # no one moment surprises by more than this
+
+
+@dataclass(frozen=True)
+class StriatumConfig:
+    hidden: Tuple[int, ...] = (128, 128)
+    rate: float = 0.001
+    batch: int = 32  # moments relived at once
+    replays: float = 32.0  # moments relived for each one lived
+    settling: float = 0.005  # how much of what is quick becomes settled with each batch
+    say: float = 10.0  # how strongly worth speaks to action; lesion: 0
+    doubt: float = 0.9995  # how slowly its standing follows its recent record
+
+
+class Striatum:
+    def __init__(self, senses: int, actions: int, held: int, seed: int, cfg: StriatumConfig,
+                 gamma: float, core: Optional[Core] = None) -> None:
+        self.senses, self.held, self.cfg, self.gamma = senses, held, cfg, gamma
+        self.rng = np.random.default_rng(seed + SEED_OFFSET)
+        self.cortex = PredictiveCortex(senses, cfg.hidden, actions, self.rng, empty_input=True,
+                                       core=core, aside=held)
+        self.settled = self.cortex.still()
+        self.replay = Replay(self.cortex, cfg.rate)
+        self.standing = Standing(cfg.doubt)
+
+    def worth(self, x: np.ndarray, held: np.ndarray) -> np.ndarray:
+        """What each action is worth from here."""
+        return self.settled.sweep(x, held).output
+
+    def advice(self, x: np.ndarray, held: np.ndarray) -> np.ndarray:
+        """How worth would shift what the brain wants."""
+        worth = self.worth(x, held)
+        self.standing.advice = worth - worth.mean()
+        return self.cfg.say * self.standing.skill * self.standing.advice
+
+    def sleep(self, memory: Hippocampus, awake: int) -> None:
+        """Go over what is remembered, as much as ``awake`` ticks of life call for."""
+        for _ in range(int(self.cfg.replays * awake / self.cfg.batch)):
+            slots = memory.followed(self.rng, self.cfg.batch)
+            if len(slots):
+                self._relive(memory.moments(slots),
+                             memory.moments((slots + 1) % memory.lasting.slots))
+                self._settle()
+
+    def _settle(self) -> None:
+        for settled, quick in zip(self.settled.weights + self.settled.biases,
+                                  self.cortex.weights + self.cortex.biases):
+            settled += self.cfg.settling * (quick - settled)
+
+    def _scene(self, moments: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+        """What was sensed and what was held in mind. Between them lies the constant that
+        every cue carries."""
+        start = self.senses + 1
+        return moments[:, :self.senses], moments[:, start:start + self.held]
+
+    def _relive(self, moments: np.ndarray, after: np.ndarray) -> None:
+        """One batch of remembered moments, and what came after each."""
+        terminal, over = moments[:, -3] > 0, moments[:, -2] > 0
+        known = terminal | ~over  # time ran out on the rest, so their sequel was never lived
+        if not known.any():
+            return
+        moments, after, terminal = moments[known], after[known], terminal[known]
+        rows = np.arange(len(moments))
+        best = self.cortex.sweeps(*self._scene(after)).output.argmax(axis=1)
+        future = self.settled.sweeps(*self._scene(after)).output[rows, best]
+        aim = moments[:, -4] + self.gamma * ~terminal * future
+        seen = self.cortex.sweeps(*self._scene(moments))
+        did = moments[:, -5].astype(int)
+        signals = np.zeros_like(seen.output)
+        signals[rows, did] = np.clip(aim - seen.output[rows, did], -LIMIT, LIMIT)
+        self.replay.learn(seen, signals)

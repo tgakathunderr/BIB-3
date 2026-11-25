@@ -15,6 +15,7 @@ exact gradient. ``tests/test_oai.py`` holds that line.
 """
 from __future__ import annotations
 
+from copy import copy
 from dataclasses import dataclass
 from typing import List, Optional, Sequence
 
@@ -173,6 +174,15 @@ class PredictiveCortex:
         normed = centred / np.sqrt(centred.var(axis=1, keepdims=True) + self.NORM_EPS)
         return np.where(normed > 0, normed, self.LEAK * normed)
 
+    def _rates_feedback(self, values: np.ndarray, signals: np.ndarray) -> np.ndarray:
+        """``_rate_feedback`` for many moments at once, one per row."""
+        centred = values - values.mean(axis=1, keepdims=True)
+        scale = np.sqrt(centred.var(axis=1, keepdims=True) + self.NORM_EPS)
+        normed = centred / scale
+        through = signals * np.where(normed > 0, 1.0, self.LEAK)
+        return (through - through.mean(axis=1, keepdims=True)
+                - normed * (through * normed).mean(axis=1, keepdims=True)) / scale
+
     def finish(self, drives: np.ndarray, aside: np.ndarray = np.zeros(0)) -> np.ndarray:
         """Outputs for many moments at once, given each one's drive to the first layer.
         The same sweep as ``sweep``, without the record that learning needs. ``aside`` is
@@ -188,6 +198,41 @@ class PredictiveCortex:
     def many(self, xs: np.ndarray, aside: np.ndarray = np.zeros(0)) -> np.ndarray:
         """Outputs for many inputs at once, one per row."""
         return self.finish(xs @ self.weights[0].T + self.biases[0], aside)
+
+    def sweeps(self, xs: np.ndarray, asides: np.ndarray = np.zeros((1, 0))) -> Activity:
+        """``sweep`` for many moments at once, one per row."""
+        weights, biases = self.weights, self.biases
+        rates = [xs]
+        drives = [xs @ weights[0].T + biases[0]]
+        rates.append(self._rates(drives[0]))
+        for w, b in zip(weights[1:-1], biases[1:-1]):
+            drives.append(rates[-1] @ w.T + b)
+            rates.append(rates[-1] + self.gain * self._rates(drives[-1]))
+        reading = np.hstack([rates[-1], asides]) if asides.size else rates[-1]
+        return Activity(rates, drives, reading @ weights[-1].T + biases[-1], reading)
+
+    def credits(self, seen: Activity, signals: np.ndarray) -> List[np.ndarray]:
+        """Each layer's error for many moments at once, one per row: the same errors that
+        ``tags`` are made of, carried down by the same feedback synapses."""
+        wires = self.feedback
+        stream = signals @ wires[-1].T
+        errors: List[np.ndarray] = [signals]
+        for i in range(len(seen.drives) - 1, -1, -1):
+            gain = self.gain if i else 1.0
+            errors.insert(0, self._rates_feedback(seen.drives[i], gain * stream))
+            if i:
+                stream = stream + errors[0] @ wires[i - 1].T
+        return errors
+
+    def still(self) -> "PredictiveCortex":
+        """This cortex as it stands now, to ask while the living one goes on changing. Good
+        only for asking: it shares its feedback with the living one, so it must not learn."""
+        now = copy(self)
+        now.core = Core([w.copy() for w in self.core.weights], [b.copy() for b in self.core.biases],
+                        self.core.feedback)
+        now._ends = [w.copy() for w in self._ends]
+        now._end_biases = [b.copy() for b in self._end_biases]
+        return now
 
     def _errors(self, activity: Activity, signal: np.ndarray) -> List[np.ndarray]:
         """Each layer's error for a pattern of output nudges, carried down by

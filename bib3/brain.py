@@ -19,6 +19,8 @@ from bib3.imagination import Imagination
 from bib3.memory import MemoryConfig, WorkingMemory
 from bib3.motor import Move, motor_for
 from bib3.socket import SensoryNorm
+from bib3.standing import Standing
+from bib3.striatum import Striatum, StriatumConfig
 
 
 LESSON_SEED = 17
@@ -47,6 +49,7 @@ class BrainConfig:
     paths: int = 64  # courses of movement rehearsed at once
     beyond: float = 0.0  # weight of the critic's value past the last imagined step; the far view is the cortex's
     cerebellum: CerebellumConfig = field(default_factory=CerebellumConfig)
+    striatum: StriatumConfig = field(default_factory=StriatumConfig)
     vitals: bool = True  # heed the senses a body marks as its own state; lesion: False
     will: float = 0.0  # what each further moment of life is worth in itself
     vitality: float = 0.0  # how fast the sense of life left is learned; lesion: 0
@@ -56,14 +59,14 @@ class Brain:
     """One brain plugged into one body."""
 
     def __init__(self, nerves, motor, seed: int, cfg: BrainConfig,
-                 cores: Optional[Tuple[Core, Core, Core]] = None) -> None:
+                 cores: Optional[Tuple[Optional[Core], ...]] = None) -> None:
         self.rng = np.random.default_rng(seed)
         self.norm = SensoryNorm(nerves.size)
         self.drives = Drives(nerves.intero if cfg.vitals else 0)
         self.vitality = Vitality(nerves.size, cfg.will, cfg.ganglia.gamma, cfg.vitality)
         # A frozen cortex could never grow input wiring, so that lesion keeps random wiring.
         empty = not cfg.ganglia.frozen_cortex
-        acting, valuing, guessing = cores or (None, None, None)
+        acting, valuing, guessing, weighing = cores or (None, None, None, None)
         self.categorical = nerves.kind == "categorical"
         self.working = WorkingMemory(nerves.size, seed, cfg.held)
         self.actor = PredictiveCortex(nerves.size, cfg.hidden, motor.size, self.rng,
@@ -82,6 +85,11 @@ class Brain:
                                    replace(cfg.forecast.episodes, slots=cfg.lessons),
                                    self._moment_size(nerves, motor, cfg) if cfg.sleep else 0)
         self.discrete = motor.kind != "continuous"
+        # A list of open actions can be weighed one by one. Reading symbols needs no actions.
+        self.striatum = Striatum(nerves.size, motor.size, cfg.held.width, seed, cfg.striatum,
+                                 cfg.ganglia.gamma, weighing) if (
+            self.discrete and not self.categorical and cfg.sleep and cfg.habit
+            and cfg.striatum.say) else None  # it learns from the moments that lessons keep
         self.held = np.zeros(cfg.held.width)  # working memory as it was when the cue was sensed
         self.cfg = cfg
         # Imagining needs actions that change what is sensed, which reading symbols does not.
@@ -91,6 +99,9 @@ class Brain:
                                        cfg.ganglia.gamma, cfg.depth, seed + IMAGINING_SEED,
                                        cfg.beyond, cfg.course, cfg.paths, motor.size)
         self.dreamer = np.random.default_rng(seed + DREAM_SEED)
+        # The advisers that dopamine holds to what they promise.
+        self.voices: List[Standing] = [part.standing for part in (
+            self.imagination if self.planning else None, self.striatum) if part]
         self.awake = 0  # ticks of learning since the last sleep
         self.slept = 0
         self.cue = np.zeros(nerves.size + 1)
@@ -111,8 +122,8 @@ class Brain:
         dopamine = self.ganglia.reinforce(self.before, self.action, felt, value, terminal, over,
                                           novel)
         self.awake += 1
-        if self.planning:
-            self.imagination.check(dopamine)
+        for voice in self.voices:
+            voice.check(dopamine)
         if self.habit:
             lesson = dopamine * self.motor.credit(self.before[0].output, self.action)
             self.lessons.store(self.cue, lesson, True, self._moment(terminal, over))
@@ -131,10 +142,13 @@ class Brain:
             self.cerebellum.learn(self.cue[:-1], command, after, self.ganglia.felt, ended)
 
     def _intend(self, x: np.ndarray, held: np.ndarray) -> Activity:
-        """What the cortex wants to do, plus what similar moments taught."""
+        """What the cortex wants to do, plus what similar moments taught and what each action
+        is thought to be worth."""
         acted = self.actor.sweep(x, held)
         if self.habit:
             acted.output = acted.output + self.habit * self.lessons.advise(self._cue(x))
+        if self.striatum:
+            acted.output = acted.output + self.striatum.advice(x, held)
         return acted
 
     def _plan(self, x: np.ndarray, acted: Activity, learn: bool) -> Activity:
@@ -184,8 +198,10 @@ class Brain:
         acted, valued = self._plan(x, self._intend(x, held), learn), self.critic.sweep(x, held)
         self.cue, self.held = self._cue(x), held
         self.action = self.motor.choose(acted.output, learn, self.rng)
-        if self.planning and learn:
-            self.imagination.commit(self.motor.credit(acted.output, self.action))
+        if learn:
+            credit = self.motor.credit(acted.output, self.action)
+            for voice in self.voices:
+                voice.commit(credit)
         self.before = (acted, valued)
         return self.action
 
@@ -263,6 +279,8 @@ class Brain:
                 moment = self.lessons.moment(slot)
                 if self._relived(moment)[3][2]:  # that stretch of life ended before this one began
                     break
+        if self.striatum:
+            self.striatum.sleep(self.lessons, self.awake)
         self.awake = 0
         self.slept += 1
 
@@ -295,8 +313,11 @@ class Brain:
 
     def load(self, path: Union[str, Path]) -> None:
         """Become the brain that was saved. It must have been grown for the same body."""
+        self.before = None  # what is in flight belongs to the life being left
+        self.foresight.wake()
+        for voice in self.voices:
+            voice.wake()
         lasting.load(self, path)
-        self.before = None  # the moment in flight when it was saved is gone
 
     def predict(self) -> np.ndarray:
         guess = self.foresight.expected()
@@ -311,9 +332,10 @@ class BIB:
 
     def __init__(self, cfg: BrainConfig = BrainConfig()) -> None:
         self.cfg = cfg
-        self.cores: Optional[Tuple[Core, Core, Core]] = None
+        self.cores: Optional[Tuple[Optional[Core], ...]] = None
 
     def plug(self, nerves, motor, seed: int) -> Brain:
         body = Brain(nerves, motor, seed, self.cfg, self.cores)
-        self.cores = (body.actor.core, body.critic.core, body.foresight.cortex.core)
+        weighing = body.striatum.cortex.core if body.striatum else (self.cores or (None,))[-1]
+        self.cores = (body.actor.core, body.critic.core, body.foresight.cortex.core, weighing)
         return body

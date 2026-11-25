@@ -28,6 +28,7 @@ from bib3.context import ContextConfig
 from bib3.forecast import ForecastConfig
 from bib3.hippocampus import HippocampusConfig, Store
 from bib3.memory import MemoryConfig
+from bib3.striatum import StriatumConfig
 
 JOBS = int(os.environ.get("COMPARE_JOBS", "4"))  # each brain can hold a large memory, so RAM limits this
 
@@ -45,6 +46,8 @@ def config(c: dict) -> BrainConfig:
         extra["ganglia"] = GangliaConfig(**c["ganglia"])
     if "cerebellum" in c:
         extra["cerebellum"] = CerebellumConfig(**c["cerebellum"])
+    if "striatum" in c:
+        extra["striatum"] = StriatumConfig(**c["striatum"])
     return BrainConfig(forecast=forecast, memory=c.get("m", 4), held=MemoryConfig(**c.get("held", {})),
                        **extra)
 
@@ -80,13 +83,22 @@ def main() -> None:
     rows: List[Dict] = []
     with ProcessPoolExecutor(max_workers=min(len(tasks), JOBS), max_tasks_per_child=1) as pool, \
             out.open("a", encoding="utf-8") as log:
-        for done in as_completed([pool.submit(one, *t) for t in tasks]):
-            rows.append(done.result())
+        runs = {pool.submit(one, *t): t for t in tasks}
+        for done in as_completed(runs):
+            try:
+                rows.append(done.result())
+            except Exception as exc:  # one failed run must not hide or stop the others
+                print(json.dumps({"error": repr(exc), "run": str(runs[done])}), file=log, flush=True)
+                continue
             print(json.dumps(rows[-1]), file=log, flush=True)
+    if len(rows) < len(tasks):
+        print(f"{len(tasks) - len(rows)} of {len(tasks)} runs failed: see {out}")
     for name in sorted({r["name"] for r in rows}):
         for variant in variants:
             got = [r["score"] for r in sorted(rows, key=lambda r: r["seed"])
                    if r["name"] == name and r["variant"] == variant]
+            if not got:
+                continue
             print(f"{name:9s} {variant:14s} {sum(got) / len(got):8.3f}  {got}")
 
 

@@ -13,16 +13,19 @@ protects against noisy reward but stops a predictor from ever settling.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Optional, Tuple
 
 import numpy as np
 
 from bib3.basal_ganglia import FORGETTING, policy
 from bib3.context import Bound, Context, ContextConfig
+from bib3.cortex.gain import WIDE, Replay
 from bib3.cortex.pc import FAN_IN, Activity, Core, PredictiveCortex
 from bib3.hippocampus import Hippocampus, HippocampusConfig
 
+WIDE_STEP = 0.3  # steps on wide real senses, as a share of those taken one moment at a time
+WIDE_KEPT = 16_384  # of wide moments, the most that a memory keeps, since each takes so much room
 SEED_OFFSET = 1303  # own stream, so the forecast never disturbs the brain's choices
 
 
@@ -58,8 +61,11 @@ class Forecast:
         returned = size + 1 + size * size if self.placed else 0
         self.cortex = PredictiveCortex(size * memory + held + recalled, cfg.hidden, size, rng,
                                        core=core, aside=returned)
+        self.together = Replay(self.cortex, cfg.rate) if size > WIDE and not categorical else None
         # A short look back is often matched but vague; a long one is rarely matched but exact.
-        self.episodes = [Hippocampus(size * span, size, seed + i, cfg.episodes)
+        kept = cfg.episodes if size <= WIDE else replace(
+            cfg.episodes, slots=min(cfg.episodes.slots, WIDE_KEPT))
+        self.episodes = [Hippocampus(size * span, size, seed + i, kept)
                          for i, span in enumerate(self.spans)]
         self.context = Context(size, seed, cfg.context)
         self.bound = Bound(size, cfg.context)
@@ -74,7 +80,12 @@ class Forecast:
     def _learn(self, x: np.ndarray) -> None:
         self.ticks += 1
         step = self.step_size()
-        self.cortex.learn(self.guess, x - self.read(self.guess.output), step, FORGETTING * step)
+        miss = x - self.read(self.guess.output)
+        if self.together:
+            self.together.rate = step * WIDE_STEP
+            self.together.live(self.guess, miss)
+        else:
+            self.cortex.learn(self.guess, miss, step, FORGETTING * step)
 
     def miss(self, x: np.ndarray) -> float:
         """How wrong the last guess was about this input."""
@@ -113,6 +124,11 @@ class Forecast:
 
     def expected(self) -> np.ndarray:
         return self.read(self.guess.output)
+
+    def wake(self) -> None:
+        """Let go of moments lived but not yet learned: they belong to another self."""
+        if self.together:
+            self.together.waiting = []
 
     def rest(self) -> None:
         self.past = np.zeros_like(self.past)

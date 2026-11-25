@@ -6,11 +6,7 @@ that no habit has yet learned, and notices when a usual route is closed. The
 result only leans on what the cortex already wants; it never replaces it.
 
 Imagination has to earn its say twice over. The cerebellum must guess the
-senses well. And its advice must be borne out by dopamine: each time the body
-acts, imagination has already said whether that action was better or worse
-than the others, and dopamine then says how it really went. The advice is
-scaled by how much real surprise each unit of promised advantage has brought,
-so an imagination that promises at random is not heard at all.
+senses well. And its advice must be borne out by dopamine (``Standing``).
 """
 from __future__ import annotations
 
@@ -20,8 +16,9 @@ import numpy as np
 
 from bib3.cerebellum import Cerebellum
 from bib3.motor import Motor, Move
+from bib3.standing import Standing
 
-DOUBT = 0.999  # how slowly its standing follows its recent record
+IMAGINED = 256  # futures held in mind at once
 WANDER = 0.5  # how far rehearsed courses of movement stray from the one planned
 FOCUS = 2.0  # how sharply the courses that turn out better outweigh the rest
 
@@ -40,10 +37,7 @@ class Imagination:
         self.motor, self.gamma, self.depth = motor, gamma, depth
         self.beyond = beyond  # how much the critic's view counts past the last imagined step
         self.rng = np.random.default_rng(seed)
-        self.advice = np.zeros(0)  # its latest advice, before any scaling
-        self.promised = 0.0  # the advantage it gave the action the body then took
-        self.kept = 0.0  # recent promise x the dopamine that followed
-        self.said = 0.0  # recent size of its promises
+        self.standing = Standing()
         self.course, self.paths = course, paths
         self.plan = np.zeros((course, size))  # the course of movement it means to follow
 
@@ -84,13 +78,23 @@ class Imagination:
         """What follows a pause does not follow from the course that was planned."""
         self.plan = np.zeros_like(self.plan)
 
+    @staticmethod
+    def _deepest(breadth: int, depth: int) -> int:
+        """How far ahead this many open actions can be followed with every future in mind."""
+        while depth > 1 and breadth ** depth > IMAGINED:
+            depth -= 1
+        return depth
+
     def _worth(self, x: np.ndarray, output: np.ndarray,
                depth: int) -> Tuple[List[Move], np.ndarray]:
         """Each action open from here, and what taking it is expected to be worth. The
-        whole tree of imagined futures is grown a level at a time, then read back."""
+        whole tree of imagined futures is grown a level at a time, then read back. With
+        many actions open it would soon outgrow what can be held in mind, so it stays shallow."""
         scenes, wants, levels = x[None, :], [output], []
         for level in range(depth):
             options = [self.motor.options(want, self.rng) for want in wants]
+            if level == 0:
+                depth = self._deepest(len(options[0]), depth)
             commands = np.array([[self.motor.command(want, action) for action in open_]
                                  for want, open_ in zip(wants, options)])
             senses, reward, ending = self.model.fan(scenes, commands)
@@ -111,22 +115,10 @@ class Imagination:
     def lean(self, x: np.ndarray, output: np.ndarray) -> np.ndarray:
         """How imagination would shift what the cortex wants, in the cortex's own terms."""
         options, worth = self._worth(x, output, self.depth)
-        self.advice = self.motor.lean(output, options, worth)
-        return self.skill * self.model.trust * self.advice
-
-    def commit(self, credit: np.ndarray) -> None:
-        """Note what was promised for the action the body is now taking. ``credit`` is the
-        push on the output that makes that action more likely."""
-        self.promised = float(self.advice @ credit) if self.advice.size else 0.0
-
-    def check(self, dopamine: float) -> None:
-        """Hold the last promise against the dopamine that really came."""
-        self.kept = DOUBT * self.kept + (1.0 - DOUBT) * self.promised * dopamine
-        self.said = DOUBT * self.said + (1.0 - DOUBT) * self.promised ** 2
+        self.standing.advice = self.motor.lean(output, options, worth)
+        return self.skill * self.model.trust * self.standing.advice
 
     @property
     def skill(self) -> float:
-        """Real surprise per unit of promised advantage, between none and all of it."""
-        if self.said <= 0.0:
-            return 0.0
-        return float(np.clip(self.kept / self.said, 0.0, 1.0))
+        """How far dopamine has borne out what imagination promised."""
+        return self.standing.skill

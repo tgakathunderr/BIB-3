@@ -635,8 +635,8 @@ def _imagining(model, depth=2, proven=True):
                        0.99, depth, 0)
     if proven:  # dopamine has borne its advice out
         mind.lean(np.zeros(3), np.zeros(3))
-        mind.commit(np.array([1.0, 0.0, 0.0]))
-        mind.check(mind.promised)
+        mind.standing.commit(np.array([1.0, 0.0, 0.0]))
+        mind.standing.check(mind.standing.promised)
     return mind
 
 
@@ -815,8 +815,8 @@ def test_imagination_stays_silent_until_dopamine_has_borne_it_out():
 def test_imagination_loses_its_say_when_dopamine_keeps_proving_it_wrong():
     mind = _imagining(_Told())
     for _ in range(3000):
-        mind.commit(np.array([1.0, 0.0, 0.0]))
-        mind.check(-mind.promised)
+        mind.standing.commit(np.array([1.0, 0.0, 0.0]))
+        mind.standing.check(-mind.standing.promised)
     assert mind.skill == 0
 
 

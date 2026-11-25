@@ -10,7 +10,10 @@ the same scene can lead to different places under different actions.
 
 It also rehearses. A few remembered moments are gone over again on every tick,
 which lets it learn a world from far less experience than living each moment
-once would take.
+once would take. When the senses are few, each moment is learned as it is lived,
+with one strong step. When they are very many, moments are gathered and learned
+together with those rehearsed, under gain control, which is both quicker and, with
+so many synapses to share what one moment says, surer.
 
 The brain uses it to imagine: to try actions in its head before the body
 commits to one.
@@ -23,6 +26,7 @@ from typing import Tuple
 import numpy as np
 
 from bib3.basal_ganglia import FORGETTING
+from bib3.cortex.gain import GATHER, WIDE, Replay
 from bib3.cortex.pc import FAN_IN, PredictiveCortex
 
 SEED_OFFSET = 4409
@@ -37,6 +41,8 @@ class CerebellumConfig:
     doubt: float = 0.999  # how slowly trust in the model follows its recent errors
     kept: int = 20_000  # moments remembered for rehearsal, oldest forgotten first
     rehearsals: int = 4  # remembered moments gone over again on each tick; lesion: 0
+    batch_rate: float = 0.003  # step of one batch at birth
+    batch_settling: float = 2_000.0  # batches before that step has halved
     adaptive: float = 1_000.0  # ticks for which a large reward sets the scale rewards are judged on; 0: none
 
 
@@ -89,6 +95,13 @@ class Rehearsal:
             np.float64)
 
 
+    def latest(self, rng: np.random.Generator, fresh: int, others: int) -> np.ndarray:
+        """The latest moments, then others remembered at random, one per row."""
+        slots = np.concatenate([self.count - 1 - np.arange(fresh),
+                                rng.integers(min(self.count, len(self.moments)), size=others)])
+        return self.moments[slots % len(self.moments)].astype(np.float64)
+
+
 class Cerebellum:
     def __init__(self, size: int, command: int, seed: int, cfg: CerebellumConfig) -> None:
         self.size, self.command, self.cfg = size, command, cfg
@@ -101,6 +114,8 @@ class Cerebellum:
         self.judge = PredictiveCortex(2 * size, cfg.hidden, OUTCOMES, rng)
         self.memory = Rehearsal(cfg.kept, 2 * size + command + OUTCOMES)
         self.rng = rng
+        self.wide = size > WIDE
+        self.replays = [Replay(c, cfg.batch_rate) for c in (self.cortex, self.judge)] if self.wide else []
         # Rewards are judged on the scale of those met lately, so faint ones are learned too.
         self.scale = Range(cfg.adaptive)
         self.ticks = 0  # lessons taken, lived or rehearsed
@@ -166,14 +181,43 @@ class Cerebellum:
         """Compare the guess for the last action with what really followed, then rehearse."""
         change, outcome = after - x, np.array([reward, float(ended)])
         self.scale(reward)
-        miss = self._teach(x, command, change, outcome)
-        # Trust is earned on fresh experience only: rehearsed moments are already half known.
-        keep = self.cfg.doubt
-        self.missed = keep * self.missed + (1.0 - keep) * float(miss @ miss)
-        self.moved = keep * self.moved + (1.0 - keep) * float(change @ change)
+        if self.wide:
+            self.memory.keep(np.concatenate([x, command, change, outcome]))
+            if self.memory.count % GATHER == 0:
+                self._learn_together()
+            return
+        self._weigh(self._teach(x, command, change, outcome), change)
         self.memory.keep(np.concatenate([x, command, change, outcome]))
         for _ in range(self.cfg.rehearsals):
             self._rehearse()
+
+    def _weigh(self, miss: np.ndarray, change: np.ndarray) -> None:
+        """Trust is earned on fresh experience only: rehearsed moments are already half known."""
+        keep = self.cfg.doubt
+        self.missed = keep * self.missed + (1.0 - keep) * float(miss @ miss)
+        self.moved = keep * self.moved + (1.0 - keep) * float(change @ change)
+
+    def _learn_together(self) -> None:
+        """The moments just lived, and others rehearsed with them, are learned as one batch."""
+        n, m = self.size, self.command
+        moments = self.memory.latest(self.rng, GATHER, GATHER * self.cfg.rehearsals)
+        xs, commands, changes = moments[:, :n], moments[:, n:n + m], moments[:, n + m:2 * n + m]
+        self.ticks += len(moments)
+        for replay in self.replays:
+            replay.rate = self.cfg.batch_rate / (
+                1.0 + self.memory.count / GATHER / self.cfg.batch_settling)
+        views = np.hstack([xs, commands])
+        if self.gated:
+            gated = np.einsum("bj,bi->bji", commands, xs).reshape(len(xs), -1)
+            views = np.hstack([views, gated])
+        guess = self.cortex.sweeps(views)
+        misses = changes - guess.output
+        for miss, change in zip(misses[:GATHER], changes):
+            self._weigh(miss, change)
+        self.replays[0].learn(guess, misses)
+        judged = self.judge.sweeps(np.hstack([xs, changes]))
+        aims = np.column_stack([self.scale.read(moments[:, -2]), moments[:, -1]])
+        self.replays[1].learn(judged, aims - judged.output)
 
     @property
     def trust(self) -> float:

@@ -199,6 +199,19 @@ class Hippocampus:
         """The moment a lasting memory keeps."""
         return self.lasting.scenes[slot].astype(np.float64)
 
+    def moments(self, slots: np.ndarray) -> np.ndarray:
+        """The moments that many lasting memories keep, one per row."""
+        return self.lasting.scenes[slots].astype(np.float64)
+
+    def followed(self, rng: np.random.Generator, many: int) -> np.ndarray:
+        """Where some lasting memories are kept, any as likely as any other, except that
+        the newest is never one of them: what followed it is not yet known."""
+        filled = self.lasting.filled()
+        if filled < 2:
+            return np.zeros(0, dtype=np.int64)
+        ages = rng.integers(1, filled, size=many)
+        return (self.lasting.count - 1 - ages) % self.lasting.slots
+
     def earlier(self, slot: int) -> Optional[int]:
         """Where the moment before this one is kept, unless this is the oldest kept."""
         oldest = self.lasting.count % self.lasting.slots if self.lasting.count > self.lasting.slots else 0
