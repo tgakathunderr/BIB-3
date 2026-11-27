@@ -34,9 +34,12 @@ action = agent.act(observation, reward)           # every moment, with the rewar
 agent.end(observation, reward, final=True)        # when an episode ends, if it ever does
 ```
 
-To give one brain several bodies, so that what it learns in one carries to the
-others, make them from one `Mind()`: `mind.symbols(...)`, `mind.series(...)`,
-`mind.agent(...)`. Every body has `save(path)` and `load(path)`.
+To give one brain several bodies, make them from one `Mind()`: `mind.symbols(...)`,
+`mind.series(...)`, `mind.agent(...)`. They share one cortical core. How much one
+body's learning helps another is still small: in a lifetime test through nine worlds
+(`reports/phase3_lifetime.jsonl`, an earlier brain) later worlds were learned about as
+fast as by fresh brains, a little faster on some, and text and the chain world shared
+nothing. Every body has `save(path)` and `load(path)`.
 
 There are no epochs, batches or training loops: the brain learns from each
 moment as it lives it, and sleeps on its own. Pass `learn=False` to use it
@@ -48,8 +51,10 @@ python examples/forecast_series.py
 python examples/gym_agent.py CartPole-v1 50000    # needs gymnasium
 ```
 
-Two things to know. It is slow: one moment takes a few milliseconds on narrow
-senses and around 0.1 s on very wide ones (about 1,000 numbers). And on some
+Two things to know. It is slow: counting its sleep, a moment takes about 25-30 ms
+on narrow senses (Acrobot, Pong, the market) and about 70 ms on wide ones such as
+MinAtar's 400-1,000 numbers, measured with four runs sharing one machine, so 100,000
+moments take one to two hours. And on some
 games it still needs more experience than a deep network that replays its past
 many times over. See "Where it stands" below.
 

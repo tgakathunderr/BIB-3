@@ -262,3 +262,43 @@ Invaders 904-907 at 100,000 steps 20.5 (21.0 23.4 22.2 15.5) against 19.6; bandi
 19.7 against 20.5): with worth heard at say times its skill (about 1.3 in Space Invaders) better values hardly reach the
 choice. Worth alone (23.1) and arbitration (22.9) both had worth at about 6-10. What lifts Space Invaders is worth heard
 louder there; what reroute needs is that it is not.
+Hypothesis, checked next without changing behaviour: the planner (imagination's lean, added after worth) was left out of
+every arbitration tried, which weighed worth only against the actor and habit. Reroute and grid are where the cerebellum's
+model can be good and the planner can find a route; Space Invaders is where it cannot (0.30 of the change explained three
+steps ahead). Silent trackers (scratchpad diag_voices.py, committed brain 0d4668d) record how much of the dopamine worth,
+the rest and the planner each foretell: Space Invaders 904 to 40,000 steps, grid and reroute 820 and 822. Read beforehand:
+if the planner foretells at least as much as worth in grid and reroute and much less in Space Invaders, worth weighed
+against the rest and the planner together is the next candidate; if not, the hypothesis is dropped.
+Result (silent trackers, committed brain 0d4668d; dragged along by the brain's choices, so a guide, not a verdict): the
+planner foretold as much of the dopamine as worth in grid (822: 0.016 each mid-life, 0.064 against 0.083 late; 820: about
+half of worth's), far more in reroute (820 late: 0.004-0.007 against worth's 0.0004-0.001; 822: 0.002-0.008 against
+0.002), and little in Space Invaders (904: 0.002-0.003 against worth's 0.01-0.04). The rest of the brain foretold least in
+reroute. So arbitration against the actor and habit alone gave worth about two thirds of the choice in reroute, where the
+planner was the voice to follow. In Space Invaders, after the raw-memory fix, worth's skill rose to 0.4-0.65 (0.13 before).
+Changed, before any run: worth is heard at say times its weight beside the actor and habit and the planner together
+(Standing.weight over every rival; doubt 0.9998); the rest and the planner speak as before. Planned before running: Space
+Invaders 904-907 at 100,000 steps against 20.5; grid, reroute and bandit against 0.938, 0.576 and 0.795 (the committed
+brain). Kept if Space Invaders is higher and none of the three falls by more than 0.05. If kept, the rehearsal is run again.
+Result (reports/phase4_three_families.jsonl): worth weighed against the rest and the planner together, bandit 0.779 (0.803
+0.755), grid 0.855 (0.650 0.908 1.007) against 0.938. Grid falls by 0.083, so it is not kept; its Space Invaders run was
+stopped. On grid 820 the planner foretold little early in life, so worth still had about a third of the choice while it
+foretold half as much as the actor and habit, as with arbitration on 822. Seven ways of hearing worth have now been tried;
+the committed one, by its skill, is the only one that passes all three families, and since the raw-memory fix its skill in
+Space Invaders is about 0.4-0.65 (0.13 before), so worth already pushes at about 4-6 there. The brain for the benchmark is
+0d4668d. The rehearsal goes on with it: Breakout, Freeway, Seaquest and Asterix on 910 next.
+Benchmark, as planned: one brain, 0d4668d, from a detached worktree at that commit (scratchpad/final), seeds 0 and 1 on
+every world first. Text and Pendulum build no striatum, so the rehearsal does not bear on them: text started first, as the
+longest run. The rows from the older snapshot (Pendulum -190.4/-253.7, text 2.742/2.679) are not used, since dreams have
+changed since. Each batch writes its own file, merged into stage4.jsonl for the report.
+Three-way reroute, for the record: 0.555 (0.540 0.648 0.478) against 0.576. Rehearsal so far (910): acrobot -78.2, Pong
+11.57, market 59.8, spirals 1.000, bandit 0.788, survival 189.1; every one above its pass mark.
+Rehearsal results (reports/phase4_rehearsal.jsonl, phase4_rehearsal_minatar.jsonl; 0d4668d, seed 910): cartpole 500,
+breakout 5.8, freeway 32.9, asterix 1.0, pong 11.57, survival 189.1, acrobot -78.2, market 59.8, spirals 1.000, bandit
+0.788, all above their pass marks; chess -6.0 (random -4.4; no rival beat random, so it has no pass mark); seaquest 0.1,
+below its pass mark of 0.56. Seaquest scores are a point or none per episode: on 910 its five checkpoints (three
+episodes each) averaged 0.6, and the ten-episode final caught one point; the earlier frozen brain made 0.6 on benchmark
+seeds 0 and 1, and the rivals' finals run from 0.4 to 1.1 (random 0 to 0.2). Looked into as planned, before its benchmark:
+seaquest on development seeds 911 and 912 at 100,000 steps. Benchmark so far (seeds 0 and 1): text 2.742 2.679, pendulum
+-216.1 -203.2, breakout 5.5 6.5, bandit 0.770 0.789, spirals 1.000 1.000.
+Seaquest on development seeds 911 and 912 (reports/phase4_seaquest.jsonl): 0.6 and 0.7, above the pass mark of 0.56, so
+910's 0.1 was the noise of a ten-episode final where one point is a tenth of the score. Every rehearsed world is cleared.
