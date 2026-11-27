@@ -132,3 +132,133 @@ Night judge with quick synapses speaking, Space Invaders 904-907 at 100,000 step
 the same seeds is in progress.
 Planned for the benchmark, before it runs: seeds 0 and 1 on every world first, then seed 2 on every world. Seed 2 is reported
 only if it finishes on every world; nothing is dropped because of its score.
+Night judge with settled speakers, Space Invaders 904-907 at 100,000 steps: 19.6 (21.0, 16.9, 18.4, 21.9). Against 19.4 for the
+settling judge and 21.0 for the still judge with quick speakers: seeds spread by about 2.2, so these three cannot be told apart,
+and the two-seed prototype result (27 against 21) did not carry over to the brain. The judge is not what limits it.
+Hypothesis, tested next: the brain acts at an effective strength of 10 x 0.13 = 1.3, so it behaves almost at random while it
+learns, while the prototype acts at 10. Prototype (night judge, settled speakers), seeds 911 and 912, softmax 1.3 and 4.
+Commit 5b9454a also carried the code for the night judge with settled speakers, though its message names only the trial log.
+Prototype softness test (night judge, settled speakers, 100,000 steps, 911 and 912): softmax 1.3 gave 25.8 32.4, softmax 4 gave
+23.8 30.3. Acting softly is not what holds the brain back either; the values themselves must be learned worse in the brain.
+(These runs, and a test, took about 10.5 hours of wall time for 15 minutes of work: the computer slept overnight.)
+Changed since, before any run: the values are heard by what they foretold against what the rest of the brain foretold
+(`Standing.told`, `weight`; doubt 0.9998), not by their own skill alone.
+Next, planned before running, Space Invaders 900-903 at 40,000 steps, against 20.9 (say 10, settling judge) and 8.9 (control):
+arbitration as it is; the same without curiosity; the same with working memory kept from the values.
+Whichever is best is then checked on grid, reroute and bandit, and on Space Invaders at 100,000 steps.
+Result (reports/phase4_arbiter.jsonl), Space Invaders 900-903 at 40,000 steps: arbitration 26.9 (27.8 24.2 25.2 30.3);
+without curiosity 23.3 (25.8 26.8 20.0 20.6); with working memory kept from the values 23.1 (24.0 29.5 20.9 18.0). Against 20.9
+for say 10 with its own skill alone and 8.9 for control. Arbitration as it is wins, and neither lesion helps on top of it.
+Next, planned before running: arbitration on Space Invaders 904-907 at 100,000 steps, against 19.6 for the version now
+committed (night judge, settled speakers); grid and reroute 820-822 against 0.947 and 0.587; bandit 900-901 against 0.786.
+It is kept if Space Invaders' mean is higher and none of the other three falls by more than 0.05.
+Planned before the benchmark, if arbitration is kept: one rehearsal, development seed 910, on every world where a striatum is
+built (pong, survival, bandit, cartpole, acrobot, spirals, breakout, freeway, seaquest, asterix, market, chess), and the
+confirmation planned earlier on Space Invaders 913-916. A world that lands below its pass mark (the score for a share of 0.8,
+from the rivals in reports/stage4.jsonl) is looked into on development seeds before the benchmark runs. Pendulum and text
+build no striatum (one moves continuously, the other reads symbols), so arbitration cannot change them; they run on benchmark
+seeds 0 and 1 from the same snapshot as soon as there is memory to spare. If the brain changes again in a part they use, they
+run again.
+Result (reports/phase4_arbiter_check.jsonl): Space Invaders 904-907 at 100,000 steps 22.9 (20.6 23.9 28.8 18.3), share 0.94,
+against 19.6; bandit 0.782 (0.802 0.762) against 0.786; reroute 0.568 (0.542 0.587 0.575) against 0.587; grid 0.793 (0.881
+0.969 0.528) against 0.947. Grid falls by 0.15, so arbitration as it was is not kept.
+Why (traces of grid 822 with and without it, and 820 with it, 10 checkpoints): with arbitration the values pushed about twice
+as hard in the first half of learning (1.45 against 0.67, 2.3 against 1.2 logits), outvoicing the rest of the brain (spread
+about 1.0) before they were any good. A weight of a third was meant as a third of the say, but it multiplied say (10) against
+worth in reward units, while the rest speaks in logits. Traced again, 822 gave 0.72 with arbitration and 1.00 without.
+Changed, before any run: worth is as loud beside the rest as its share of what was foretold is beside the rest's share, each
+measured by how large its own promises have been (`Striatum.loudness`), and never louder than say times that share.
+Planned before running: Space Invaders 900-903 at 40,000 steps and grid 820-822. It goes on to the full check (Space Invaders
+904-907 at 100,000 steps against 19.6, reroute and bandit) only if Space Invaders is at least 24 and grid is within 0.05 of
+0.947.
+Result (reports/phase4_share.jsonl): Space Invaders 900-903 at 40,000 steps 24.3 (31.1 23.6 20.3 22.2); grid 820-822 0.952
+(0.848 1.015 0.992). Both gates pass, so it goes on to the full check as planned. Pendulum, benchmark seeds 0 and 1, from the
+snapshot with arbitration (no striatum there): -190.4 and -253.7, 4,950 s each.
+Full check (reports/phase4_share_check.jsonl): Space Invaders 904-907 at 100,000 steps 18.75 (18.5 16.7 20.0 19.8), against
+19.6, so the share of say is not kept either. Reroute 0.545 (0.668 0.531 0.435), bandit 0.772 (0.797 0.747), both within 0.05.
+In both this and arbitration, Space Invaders swings between about 14 and 33 from checkpoint to checkpoint (means over seeds at
+80,000 steps: 27.3 and 28.3), so the finals, ten episodes of one moment's policy, are noisy. The brain acts greedily when it is
+not learning, as DQN does. Traced next, Space Invaders 900 at 40,000 steps under each: how large the share, the two voices'
+promises and the resulting loudness are.
+The traces so far (Space Invaders 900, first 25,000 steps) show the share of say giving worth almost the loudness arbitration
+did (6.5-8.2 against 6.1-8.4): there the rest's promises are 4-5 times the size of worth's, so the cap of say times share
+binds. So in Space Invaders the two behave alike, and their gap at 100,000 steps is mostly noise (together about 20.8).
+The prototype used the brain's own gain control, reward scale, sense norm and cortex; run like the brain (settling judge) it
+made 21.3, with the night judge 27.4 and with settled speakers 26.7 (seeds 911-912). What remains is that the prototype acts
+on worth alone, while the brain adds worth on top of everything else it wants: in Space Invaders the rest (an actor that knows
+little) adds noise of 0.3-0.9 logits to every choice, the greedy ones included, though worth has earned about 80% of the say.
+Changed, before any run: the choice is a true mixture. The rest is heard for its own share (1 - share), and worth for its
+share of the rest's voice, each measured by the size of its own promises (never more than say times its share).
+Planned before running, straight at full length: Space Invaders 904-907 at 100,000 steps, grid and reroute 820-822, bandit
+900-901. Kept if Space Invaders is higher than 19.6 and none of the others falls by more than 0.05 (grid 0.947, reroute 0.587,
+bandit 0.786).
+Full-life traces, Space Invaders 900 at 100,000 steps (arbitration 22.8, curve peaking at 39.0; share of say 16.8, peaking at
+31.7): worth's share rises to 0.8-0.87 by 40,000 steps, then falls to 0.57-0.75, because the rest of the brain slowly learns to
+foretell dopamine (0.002 early, 0.008-0.014 late, still rising) while worth levels off (0.02-0.03), and the rest's promises
+grow (0.05 to 0.07-0.09). Play drifts back toward the rest's weaker level. The mixture on trial gives worth about 2:1 over the
+rest late in life, against about 1:1 before.
+Result (reports/phase4_mixture.jsonl): Space Invaders 904-907 at 100,000 steps 19.6 (15.3 26.0 18.6 18.4), no higher than 19.6;
+reroute 0.381 (0.585 0.462 0.095), a fall of 0.21; grid 0.935 (0.999 0.982 0.823); bandit 0.790. Not kept. Five versions now
+sit between 18.75 and 22.9 at full length on these seeds, all within each other's noise: how loudly worth speaks has stopped
+mattering much. Checked next, since the prototype's 25-32 came from seeds 911-912 and DQN's own seeds run from 19.2 to 28.1:
+the prototype (night judge, settled speakers; softmax 10 and 1.3) on 904-907 at 100,000 steps.
+Prototype on the brain's seeds (q9, 904-907 at 100,000 steps): night judge with settled speakers 26.3 (32.2 20.0 26.0 26.9),
+the same at softmax 1.3 23.8. So the gap of about 5 is real and lies inside the brain.
+Diagnosis next, not a candidate: a lesion that silences the rest of the brain where a striatum is, so that worth alone chooses
+(at say 10, as the prototype acts at softmax 10). Space Invaders 904-907 at 100,000 steps. Read beforehand: at 25 or more, the
+rest's interference is the cost; at 21 or less, the cost is in what the values learn from inside the brain.
+Prototype variants on the same seeds (q10, 904-907 at 100,000 steps, against 26.3): twice the moments relived per moment
+lived 28.0 (29.3 26.3 29.0 27.5); batches of 64 28.7 (30.3 24.4 26.0 33.9); width 256 26.3; three-step returns 26.3. Reliving
+more helps a little (within about one spread of the seeds); the width and the horizon do not.
+Result (reports/phase4_alone.jsonl): worth alone, Space Invaders 904-907 at 100,000 steps, 23.1 (24.4 22.1 23.6 22.4). Between
+the two readings set beforehand, so both count: beside the committed version (21.0 16.9 18.4 21.9) worth alone is higher on
+every seed, by 3.6 on average, so the rest of the brain costs about that much; and it is still about 3 short of the prototype
+on the same seeds, so the rest of the gap lies in how the values learn inside the brain.
+Two differences between them remained. The prototype that made 26.3 judges what came next by the worth of what it would
+likely do there (softmax 10 over the judge's values), while the brain's striatum judges it by the best action (double
+learning: chosen by the quick synapses, valued by the judge). And the prototype learns with its own copy of gain control,
+which has no ceiling, while the brain's Gain saturates at ten times what is usual (LOUD), so rare senses teach less there.
+Planned before running, prototype on 904-907 at 100,000 steps against its 26.3: judged by the best action (dq); with the
+brain's own Replay (brule); with both (dq_brule). If dq falls to about 23 or below and brule does not, the target is what
+differs, and the brain's values are to be judged by what they would likely do. Alongside: worth alone on grid and reroute
+820-822 and bandit 900-901, to see whether letting worth choose alone is safe there.
+Result (q11, prototype, 904-907 at 100,000 steps): judged by the best action 29.7 (25.3 30.0 36.2 27.2); with the brain's own
+Replay 25.8 (25.4 22.6 24.7 30.5); with both, so learning exactly as the brain's striatum does, 27.8 (24.6 28.3 29.3 28.9).
+Neither the target nor the rule is what differs, so the target stays as it is. Worth alone on the families
+(reports/phase4_alone_families.jsonl): bandit 0.40 (0.553 0.252), grid 0.884 (0.961 0.795 0.897), reroute -0.143 (-0.197
+-0.170 -0.063). The rest of the brain is needed wherever what matters is out of sight, so worth alone is no candidate.
+Next, both planned before running. (1) A candidate: arbitration as before (worth heard at say times its weight, the rest
+untouched), but each voice weighed by the square of what it foretold, so the one that foretells more takes most of the
+choice and a voice that foretells half as much as the rest is hardly heard (grid 822 at 11,000 steps: 0.18 instead of 0.31;
+Space Invaders late in life about 0.84 instead of 0.65). Kept if Space Invaders 904-907 at 100,000 steps is above 19.6 and
+grid (0.947), reroute (0.587) and bandit (0.786) each fall by no more than 0.05. (2) Diagnosis, prototype as the brain
+learns (27.8): its senses scaled when stored rather than when relived, as the brain's are; and no random warm-up, as in the
+brain. A fall to about 23 in either names the difference.
+Result (reports/phase4_sharp_families.jsonl): the sharper weighing, bandit 0.785 (0.801 0.768), grid 0.820 (0.777 0.757
+0.925), reroute 0.382 (0.636 0.586 -0.076). Grid and reroute both fall by far more than 0.05, so it is not kept, and its
+Space Invaders run was stopped. Reroute closes a quarter of the paths at random each episode, in plain sight, so each
+episode needs a new route: worth learned over thousands of other closures foretells the dopamine better than the rest of
+the brain does there, yet choosing by it fails. Every rule tried that lets worth speak louder costs the families something;
+only the committed one, which hears worth by how well its promises are kept, passes all three. So the committed rule stays,
+and the way to lift Space Invaders is better values, not louder ones.
+Prototype as the brain learns, so far (q12): senses scaled when stored, as in the brain, 21.4 and 25.0 on 904 and 905
+against 24.6 and 28.3; no warm-up 27.8 on 904 against 24.6.
+Changed, before any run, from the committed brain (5b9454a): moments keep the senses as they came in, and are seen through
+the senses as they are adapted when they are lived again, by dreams and by the striatum alike (tests in test_brain and
+test_striatum). Planned before running: Space Invaders 904-907 at 100,000 steps against 19.6; grid, reroute and bandit
+against 0.947, 0.587 and 0.786. Kept if Space Invaders is higher and none of the three falls by more than 0.05.
+Result (q12, prototype as the brain learns, 904-907 at 100,000 steps, against 27.8 = 24.6 28.3 29.3 28.9): senses scaled when
+stored 23.8 (21.4 25.0 21.5 27.3), lower on every seed by 4.0 on average; no warm-up 27.2 (27.8 28.1 27.6 25.4), no
+different. Scaled when stored, the prototype lands where the brain's values do when they choose alone (23.1): this is the
+gap. Why it matters: early in life what is usual for each sense is still being learned, so a moment stored then is kept in
+other units than one stored later, and all of life's memory stays in the replay. Candidate so far: bandit 0.795 (0.801
+0.789), grid 0.938 (0.869 0.934 1.011).
+Rehearsal planned earlier (development seed 910, every world with a striatum), started from the candidate's snapshot before
+its Space Invaders verdict to save time: it counts only if the candidate is kept. Pass marks are the score for a share of 0.8
+from the rivals in reports/stage4.jsonl; chess is left out of the measure, since no rival beat random there.
+Result (reports/phase4_raw.jsonl, phase4_raw_families.jsonl): memories kept raw and seen through today's senses, Space
+Invaders 904-907 at 100,000 steps 20.5 (21.0 23.4 22.2 15.5) against 19.6; bandit 0.795, grid 0.938, reroute 0.576 (0.635
+0.564 0.528). Kept by its rule. The gain is within noise (seed by seed 0, +6.5, +3.8, -6.4; the last three checkpoints average
+19.7 against 20.5): with worth heard at say times its skill (about 1.3 in Space Invaders) better values hardly reach the
+choice. Worth alone (23.1) and arbitration (22.9) both had worth at about 6-10. What lifts Space Invaders is worth heard
+louder there; what reroute needs is that it is not.

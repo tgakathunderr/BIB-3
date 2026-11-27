@@ -59,6 +59,9 @@ many times over. See "Where it stands" below.
 |---|---|---|
 | Predictive cortex | `bib3/cortex/pc.py` | Deep residual stream. Errors flow down through separate feedback synapses that learn to mirror the forward ones (no weight transport, no backprop). |
 | Basal ganglia | `bib3/basal_ganglia.py` | Actor and critic; dopamine gates eligibility traces. |
+| Striatum | `bib3/striatum.py` | What each action is worth, learned only in sleep by reliving many remembered moments at once, judged by the self that fell asleep. |
+| Standing | `bib3/standing.py` | A voice that advises action (imagination, the striatum) is heard only as far as dopamine has borne out its promises, so one that promises at random is not heard at all. |
+| Gain control | `bib3/cortex/gain.py` | Each neuron scales what teaches it by how loud that has lately been, so one learning rate serves any world; the synapse itself keeps nothing but its weight. |
 | Forecast | `bib3/forecast.py` | Predicts every sense, symbols as odds and real values as values. |
 | Hippocampus | `bib3/hippocampus.py` | One-shot memory recalled by similarity, at several look-back lengths. |
 | Working memory | `bib3/memory.py` | Neurons with many time constants hold the recent past. |

@@ -1,0 +1,4 @@
+{"variant": "say10", "name": "space_invaders", "seed": 903, "score": 19.1, "seconds": 3049, "curve": [[10045, 12.333], [20018, 14.333], [30130, 11.667], [40006, 24.667]]}
+{"variant": "say10", "name": "space_invaders", "seed": 900, "score": 23.233, "seconds": 3068, "curve": [[10013, 7.0], [20188, 14.667], [30219, 23.0], [40000, 31.0]]}
+{"variant": "say10", "name": "space_invaders", "seed": 901, "score": 20.9, "seconds": 3080, "curve": [[10015, 4.333], [20300, 3.0], [30014, 16.667], [40010, 18.0]]}
+{"variant": "say10", "name": "space_invaders", "seed": 902, "score": 20.367, "seconds": 3096, "curve": [[10041, 12.0], [20127, 17.0], [30110, 41.333], [40020, 21.667]]}

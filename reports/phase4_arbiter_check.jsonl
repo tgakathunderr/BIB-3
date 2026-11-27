@@ -1,0 +1,12 @@
+{"variant": "arbiter", "name": "bandit", "seed": 901, "score": 0.762, "seconds": 275, "curve": [[1500, 0.83], [3000, 0.755], [4500, 0.84], [6000, 0.78], [7500, 0.78], [9000, 0.83], [10500, 0.845], [12000, 0.76]]}
+{"variant": "arbiter", "name": "bandit", "seed": 900, "score": 0.802, "seconds": 277, "curve": [[1500, 0.8], [3000, 0.765], [4500, 0.745], [6000, 0.795], [7500, 0.79], [9000, 0.79], [10500, 0.79], [12000, 0.77]]}
+{"variant": "arbiter", "name": "grid", "seed": 820, "score": 0.881, "seconds": 1561}
+{"variant": "arbiter", "name": "grid", "seed": 821, "score": 0.969, "seconds": 1570}
+{"variant": "arbiter", "name": "grid", "seed": 822, "score": 0.528, "seconds": 1317}
+{"variant": "arbiter", "name": "reroute", "seed": 820, "score": 0.542, "seconds": 1615}
+{"variant": "arbiter", "name": "reroute", "seed": 821, "score": 0.587, "seconds": 1365}
+{"variant": "arbiter", "name": "reroute", "seed": 822, "score": 0.575, "seconds": 1234}
+{"variant": "arbiter", "name": "space_invaders", "seed": 904, "score": 20.6, "seconds": 5329, "curve": [[20094, 3.0], [40096, 17.0], [60291, 16.0], [80337, 22.333], [100052, 31.0]]}
+{"variant": "arbiter", "name": "space_invaders", "seed": 907, "score": 18.3, "seconds": 5351, "curve": [[20071, 14.0], [40119, 17.667], [60071, 14.667], [80202, 42.667], [100177, 22.667]]}
+{"variant": "arbiter", "name": "space_invaders", "seed": 906, "score": 28.8, "seconds": 5355, "curve": [[20039, 12.0], [40084, 18.333], [60027, 17.333], [80053, 18.667], [100283, 11.667]]}
+{"variant": "arbiter", "name": "space_invaders", "seed": 905, "score": 23.9, "seconds": 5357, "curve": [[20066, 7.0], [40094, 31.0], [60170, 30.333], [80193, 29.333], [100033, 21.667]]}

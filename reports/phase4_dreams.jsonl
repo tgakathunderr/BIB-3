@@ -1,0 +1,15 @@
+{"variant": "base", "name": "space_invaders", "seed": 901, "score": 3.0, "seconds": 5607, "curve": [[20001, 6.0], [40013, 4.667]]}
+{"variant": "base", "name": "space_invaders", "seed": 903, "score": 4.867, "seconds": 5623, "curve": [[20083, 5.333], [40048, 4.0]]}
+{"variant": "reverse", "name": "space_invaders", "seed": 900, "score": 5.867, "seconds": 5635, "curve": [[20035, 4.333], [40069, 8.667]]}
+{"variant": "base", "name": "space_invaders", "seed": 900, "score": 11.567, "seconds": 5659, "curve": [[20122, 6.667], [40037, 9.333]]}
+{"variant": "base", "name": "space_invaders", "seed": 902, "score": 7.033, "seconds": 5663, "curve": [[20014, 12.0], [40049, 6.667]]}
+{"variant": "reverse", "name": "space_invaders", "seed": 901, "score": 7.3, "seconds": 5847, "curve": [[20005, 8.0], [40010, 8.333]]}
+{"variant": "reverse", "name": "space_invaders", "seed": 903, "score": 4.167, "seconds": 5867, "curve": [[20115, 4.0], [40049, 4.333]]}
+{"variant": "telling", "name": "space_invaders", "seed": 901, "score": 6.933, "seconds": 5881, "curve": [[20032, 6.667], [40007, 7.0]]}
+{"variant": "reverse", "name": "space_invaders", "seed": 902, "score": 9.7, "seconds": 5946, "curve": [[20036, 4.0], [40028, 11.0]]}
+{"variant": "telling", "name": "space_invaders", "seed": 900, "score": 8.967, "seconds": 5931, "curve": [[20024, 11.667], [40037, 9.0]]}
+{"variant": "telling", "name": "space_invaders", "seed": 902, "score": 6.567, "seconds": 5576, "curve": [[20075, 5.0], [40010, 6.0]]}
+{"variant": "telling", "name": "space_invaders", "seed": 903, "score": 8.033, "seconds": 5589, "curve": [[20053, 3.0], [40012, 14.667]]}
+{"variant": "more", "name": "space_invaders", "seed": 901, "score": 11.1, "seconds": 6219, "curve": [[20002, 3.0], [40010, 9.0]]}
+{"variant": "more", "name": "space_invaders", "seed": 900, "score": 14.433, "seconds": 6248, "curve": [[20074, 9.0], [40048, 6.0]]}
+{"variant": "more", "name": "space_invaders", "seed": 902, "score": 12.633, "seconds": 6246, "curve": [[20000, 3.0], [40066, 11.0]]}

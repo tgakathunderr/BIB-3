@@ -1,0 +1,8 @@
+{"variant": "striatum", "name": "space_invaders", "seed": 906, "score": 15.967, "seconds": 5291, "curve": [[20001, 17.333], [40209, 11.0], [60034, 14.333], [80010, 12.0], [100047, 17.667]]}
+{"variant": "striatum", "name": "space_invaders", "seed": 904, "score": 21.933, "seconds": 5302, "curve": [[20149, 3.0], [40154, 11.667], [60291, 19.333], [80124, 15.333], [100009, 26.333]]}
+{"variant": "striatum", "name": "space_invaders", "seed": 905, "score": 19.9, "seconds": 5313, "curve": [[20307, 9.0], [40010, 15.0], [60027, 23.667], [80184, 18.333], [100005, 29.0]]}
+{"variant": "control", "name": "space_invaders", "seed": 905, "score": 7.7, "seconds": 2899, "curve": [[20078, 6.0], [40091, 4.667], [60068, 14.333], [80098, 10.667], [100052, 7.0]]}
+{"variant": "control", "name": "space_invaders", "seed": 904, "score": 13.933, "seconds": 2943, "curve": [[20008, 5.0], [40030, 15.667], [60087, 23.0], [80085, 26.667], [100015, 15.0]]}
+{"variant": "striatum", "name": "space_invaders", "seed": 907, "score": 19.967, "seconds": 3481, "curve": [[20255, 17.0], [40041, 33.0], [60129, 15.0], [80209, 14.333], [100132, 18.333]]}
+{"variant": "control", "name": "space_invaders", "seed": 907, "score": 7.233, "seconds": 2544, "curve": [[20067, 7.667], [40004, 9.667], [60051, 7.0], [80034, 8.0], [100089, 7.0]]}
+{"variant": "control", "name": "space_invaders", "seed": 906, "score": 17.667, "seconds": 2585, "curve": [[20042, 6.0], [40024, 8.0], [60172, 11.667], [80063, 12.667], [100026, 23.667]]}

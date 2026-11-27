@@ -1,0 +1,8 @@
+{"variant": "alone", "name": "bandit", "seed": 901, "score": 0.252, "seconds": 499, "curve": [[1500, 0.37], [3000, 0.21], [4500, 0.205], [6000, 0.295], [7500, 0.305], [9000, 0.445], [10500, 0.57], [12000, 0.275]]}
+{"variant": "alone", "name": "bandit", "seed": 900, "score": 0.553, "seconds": 507, "curve": [[1500, 0.385], [3000, 0.315], [4500, 0.55], [6000, 0.505], [7500, 0.215], [9000, 0.21], [10500, 0.37], [12000, 0.565]]}
+{"variant": "alone", "name": "grid", "seed": 822, "score": 0.897, "seconds": 2093}
+{"variant": "alone", "name": "reroute", "seed": 822, "score": -0.063, "seconds": 2294}
+{"variant": "alone", "name": "grid", "seed": 821, "score": 0.795, "seconds": 2296}
+{"variant": "alone", "name": "grid", "seed": 820, "score": 0.961, "seconds": 2300}
+{"variant": "alone", "name": "reroute", "seed": 821, "score": -0.17, "seconds": 2365}
+{"variant": "alone", "name": "reroute", "seed": 820, "score": -0.197, "seconds": 2398}

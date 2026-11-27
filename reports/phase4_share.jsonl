@@ -1,0 +1,7 @@
+{"variant": "share", "name": "grid", "seed": 822, "score": 0.992, "seconds": 1703}
+{"variant": "share", "name": "grid", "seed": 821, "score": 1.015, "seconds": 1945}
+{"variant": "share", "name": "grid", "seed": 820, "score": 0.848, "seconds": 1959}
+{"variant": "share", "name": "space_invaders", "seed": 903, "score": 22.2, "seconds": 2797, "curve": [[10014, 5.0], [20002, 13.667], [30019, 19.0], [40125, 14.667]]}
+{"variant": "share", "name": "space_invaders", "seed": 901, "score": 23.567, "seconds": 2808, "curve": [[10054, 3.0], [20023, 9.0], [30047, 17.0], [40179, 17.667]]}
+{"variant": "share", "name": "space_invaders", "seed": 902, "score": 20.333, "seconds": 2884, "curve": [[10076, 5.333], [20159, 10.333], [30218, 17.0], [40169, 29.333]]}
+{"variant": "share", "name": "space_invaders", "seed": 900, "score": 31.067, "seconds": 2920, "curve": [[10031, 3.667], [20034, 11.667], [30192, 36.333], [40094, 42.667]]}

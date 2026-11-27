@@ -1,0 +1,12 @@
+{"variant": "arbiter", "name": "space_invaders", "seed": 900, "score": 27.767, "seconds": 2331, "curve": [[10013, 5.333], [20081, 5.0], [30026, 13.333], [40085, 26.667]]}
+{"variant": "arbiter", "name": "space_invaders", "seed": 902, "score": 25.2, "seconds": 2344, "curve": [[10050, 5.0], [20000, 20.333], [30143, 31.0], [40019, 37.333]]}
+{"variant": "no_curiosity", "name": "space_invaders", "seed": 900, "score": 25.8, "seconds": 2361, "curve": [[10044, 5.333], [20075, 19.0], [30003, 20.333], [40335, 22.0]]}
+{"variant": "no_curiosity", "name": "space_invaders", "seed": 901, "score": 26.833, "seconds": 2467, "curve": [[10049, 5.0], [20032, 17.333], [30122, 30.0], [40035, 42.0]]}
+{"variant": "arbiter", "name": "space_invaders", "seed": 903, "score": 30.333, "seconds": 2476, "curve": [[10009, 4.333], [20001, 11.333], [30240, 30.667], [40205, 22.0]]}
+{"variant": "arbiter", "name": "space_invaders", "seed": 901, "score": 24.2, "seconds": 2507, "curve": [[10172, 5.0], [20060, 18.667], [30106, 30.667], [40639, 34.0]]}
+{"variant": "no_curiosity", "name": "space_invaders", "seed": 903, "score": 20.633, "seconds": 2096, "curve": [[10049, 3.0], [20026, 10.333], [30029, 24.0], [40137, 11.333]]}
+{"variant": "no_memory", "name": "space_invaders", "seed": 901, "score": 29.533, "seconds": 2099, "curve": [[10029, 9.667], [20005, 17.333], [30008, 19.333], [40111, 36.333]]}
+{"variant": "no_curiosity", "name": "space_invaders", "seed": 902, "score": 19.967, "seconds": 2196, "curve": [[10050, 3.0], [20066, 9.667], [30038, 12.0], [40063, 21.667]]}
+{"variant": "no_memory", "name": "space_invaders", "seed": 900, "score": 24.033, "seconds": 2197, "curve": [[10042, 7.667], [20012, 8.667], [30023, 14.667], [40110, 15.0]]}
+{"variant": "no_memory", "name": "space_invaders", "seed": 902, "score": 20.867, "seconds": 2154, "curve": [[10011, 6.333], [20233, 17.667], [30078, 18.667], [40011, 31.0]]}
+{"variant": "no_memory", "name": "space_invaders", "seed": 903, "score": 18.0, "seconds": 2144, "curve": [[10095, 3.0], [20002, 14.667], [30087, 13.0], [40078, 28.0]]}

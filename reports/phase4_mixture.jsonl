@@ -1,0 +1,12 @@
+{"variant": "mixture", "name": "bandit", "seed": 901, "score": 0.785, "seconds": 190, "curve": [[1500, 0.83], [3000, 0.755], [4500, 0.84], [6000, 0.78], [7500, 0.78], [9000, 0.83], [10500, 0.845], [12000, 0.77]]}
+{"variant": "mixture", "name": "bandit", "seed": 900, "score": 0.796, "seconds": 194, "curve": [[1500, 0.8], [3000, 0.765], [4500, 0.785], [6000, 0.735], [7500, 0.785], [9000, 0.79], [10500, 0.79], [12000, 0.76]]}
+{"variant": "mixture", "name": "grid", "seed": 820, "score": 0.999, "seconds": 1208}
+{"variant": "mixture", "name": "grid", "seed": 822, "score": 0.823, "seconds": 1073}
+{"variant": "mixture", "name": "grid", "seed": 821, "score": 0.982, "seconds": 1227}
+{"variant": "mixture", "name": "reroute", "seed": 820, "score": 0.585, "seconds": 1318}
+{"variant": "mixture", "name": "reroute", "seed": 821, "score": 0.462, "seconds": 1243}
+{"variant": "mixture", "name": "reroute", "seed": 822, "score": 0.095, "seconds": 1155}
+{"variant": "mixture", "name": "space_invaders", "seed": 904, "score": 15.3, "seconds": 3597, "curve": [[20002, 9.0], [40131, 22.667], [60075, 21.0], [80040, 14.333], [100035, 20.667]]}
+{"variant": "mixture", "name": "space_invaders", "seed": 906, "score": 18.6, "seconds": 3599, "curve": [[20073, 7.333], [40296, 18.667], [60120, 16.333], [80171, 20.333], [100170, 13.0]]}
+{"variant": "mixture", "name": "space_invaders", "seed": 907, "score": 18.4, "seconds": 3609, "curve": [[20012, 6.333], [40033, 17.0], [60375, 26.667], [80145, 30.0], [100003, 17.333]]}
+{"variant": "mixture", "name": "space_invaders", "seed": 905, "score": 26.0, "seconds": 3620, "curve": [[20032, 14.667], [40064, 45.0], [60175, 31.0], [80184, 37.0], [100087, 46.0]]}

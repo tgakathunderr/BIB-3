@@ -88,8 +88,9 @@ def test_replay_learns_what_no_single_input_shows():
 
 
 # --- what actions are worth ---------------------------------------------------
-def _corridor(brain_memory, walks=60, seed=0):
-    """Random walks in a corridor that ends well only at its right end."""
+def _corridor(brain_memory, walks=60, seed=0, lit=0.0):
+    """Random walks in a corridor that ends well only at its right end. ``lit`` is how much
+    brighter the senses were kept than they now look."""
     rng = np.random.default_rng(seed)
     for _ in range(walks):
         room, over = 0, False
@@ -97,7 +98,7 @@ def _corridor(brain_memory, walks=60, seed=0):
             action = int(rng.integers(2))
             then = max(room - 1, 0) if action == LEFT else room + 1
             over = then == ROOMS - 1
-            moment = np.concatenate([np.eye(ROOMS)[room], [1.0], np.zeros(2), [action],
+            moment = np.concatenate([np.eye(ROOMS)[room] + lit, [1.0], np.zeros(2), [action],
                                      [float(over), float(over), float(over), 0.0]])
             brain_memory.store(np.append(np.eye(ROOMS)[room], 1.0), np.zeros(2), True, moment)
             room = then
@@ -119,6 +120,17 @@ def test_dreams_teach_what_each_action_is_worth_whatever_the_body_was_doing():
         worth = striatum.worth(np.eye(ROOMS)[room], np.zeros(2))
         assert worth[RIGHT] > worth[LEFT] + 0.02
         assert worth[RIGHT] == pytest.approx(0.9 ** (ROOMS - 2 - room), abs=0.15)
+
+
+def test_remembered_senses_are_seen_as_the_senses_are_now_adapted():
+    """A memory keeps the senses as they came in; how they look depends on what is usual now."""
+    memory, striatum = _memory(), Striatum(ROOMS, 2, 2, 0, StriatumConfig(rate=0.003), 0.9)
+    _corridor(memory, lit=3.0)
+    for _ in range(20):
+        striatum.sleep(memory, 500, lambda senses: senses - 3.0)
+    for room in range(ROOMS - 1):
+        worth = striatum.worth(np.eye(ROOMS)[room], np.zeros(2))
+        assert worth[RIGHT] > worth[LEFT] + 0.02
 
 
 def test_a_moment_whose_sequel_was_never_lived_teaches_nothing():

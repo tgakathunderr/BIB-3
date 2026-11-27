@@ -556,6 +556,20 @@ def test_dreams_do_not_age_the_brain():
     assert (brain.ganglia.actor.ticks, brain.actor.core.ticks) == age
 
 
+def test_a_moment_is_kept_as_sensed_and_relived_as_the_senses_now_see_it():
+    """What is usual for the senses keeps changing, so a memory is kept as it came in and is
+    seen again through the senses as they are now adapted, as any new sight would be."""
+    world = make_world("spirals", 0, "train")
+    brain = _brain(world, BrainConfig(sleep=10_000))
+    for _ in range(6):
+        obs = np.asarray(world.reset(), dtype=np.float64)
+        brain.act(obs, 0.0, True)
+        brain.end(obs, 1.0, True, True)
+    moment = brain.lessons.moment((brain.lessons.lasting.count - 1) % brain.lessons.lasting.slots)
+    assert np.allclose(moment[:obs.size], obs, atol=1e-6)
+    assert np.allclose(brain._relived(moment)[0], brain.norm(obs), atol=1e-5)
+
+
 def test_a_brain_that_never_sleeps_keeps_no_moments():
     assert _taught(BrainConfig(sleep=0)).lessons.lasting.scenes.shape[1] == 0
 

@@ -105,6 +105,7 @@ class Brain:
         self.awake = 0  # ticks of learning since the last sleep
         self.slept = 0
         self.cue = np.zeros(nerves.size + 1)
+        self.sensed = np.zeros(nerves.size)  # what the cue was made of, as it came in
         self.before: Optional[Tuple[Activity, Activity]] = None
         self.action = 0
 
@@ -196,7 +197,7 @@ class Brain:
             if self.cfg.sleep and self.awake >= OVERDUE * self.cfg.sleep:
                 self.sleep()  # no pause has come for a long time, so it sleeps where it is
         acted, valued = self._plan(x, self._intend(x, held), learn), self.critic.sweep(x, held)
-        self.cue, self.held = self._cue(x), held
+        self.cue, self.held, self.sensed = self._cue(x), held, np.asarray(obs, dtype=np.float64)
         self.action = self.motor.choose(acted.output, learn, self.rng)
         if learn:
             credit = self.motor.credit(acted.output, self.action)
@@ -240,12 +241,14 @@ class Brain:
         self.tick(obs, reward, learn, pause=True, final=terminal)
 
     def _moment(self, terminal: bool, over: bool) -> np.ndarray:
-        """Everything needed to live the last moment again."""
+        """Everything needed to live the last moment again. The senses are kept as they came
+        in, so that whenever it is lived again they are seen as the senses are then adapted,
+        and every memory, however old, is seen the same way as what is sensed that day."""
         if not self.cfg.sleep:
             return np.zeros(0)
         did = np.atleast_1d(np.asarray(self.action, dtype=np.float64))
         likely = self.motor.likelihood(self.before[0].output, self.action)
-        return np.concatenate([self.cue, self.held, did,
+        return np.concatenate([self._cue(self.sensed), self.held, did,
                                [self.ganglia.felt, float(terminal), float(over), likely]])
 
     def _relived(self, moment: np.ndarray) -> Tuple[np.ndarray, np.ndarray, Move, np.ndarray]:
@@ -253,7 +256,8 @@ class Brain:
         senses, memory = self.cue.size, self.held.size
         did = moment[senses + memory:-4]
         action = int(did[0]) if self.discrete else did
-        return moment[:senses - 1], moment[senses:senses + memory], action, moment[-4:]
+        return (self.norm(moment[:senses - 1]), moment[senses:senses + memory], action,
+                moment[-4:])
 
     def sleep(self) -> None:
         """Consolidation. Remembered moments are lived again. The reward is the one felt
@@ -280,7 +284,7 @@ class Brain:
                 if self._relived(moment)[3][2]:  # that stretch of life ended before this one began
                     break
         if self.striatum:
-            self.striatum.sleep(self.lessons, self.awake)
+            self.striatum.sleep(self.lessons, self.awake, self.norm)
         self.awake = 0
         self.slept += 1
 

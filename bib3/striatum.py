@@ -19,7 +19,7 @@ what is sensed.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional, Tuple
+from typing import Callable, Optional, Tuple
 
 import numpy as np
 
@@ -30,6 +30,10 @@ from bib3.standing import Standing
 
 SEED_OFFSET = 7207
 LIMIT = 1.0  # no one moment surprises by more than this
+
+
+def _as_kept(senses: np.ndarray) -> np.ndarray:
+    return senses
 
 
 @dataclass(frozen=True)
@@ -64,14 +68,16 @@ class Striatum:
         self.standing.advice = worth - worth.mean()
         return self.cfg.say * self.standing.skill * self.standing.advice
 
-    def sleep(self, memory: Hippocampus, awake: int) -> None:
-        """Go over what is remembered, as much as ``awake`` ticks of life call for."""
+    def sleep(self, memory: Hippocampus, awake: int,
+              seeing: Callable[[np.ndarray], np.ndarray] = _as_kept) -> None:
+        """Go over what is remembered, as much as ``awake`` ticks of life call for. Memories
+        keep the senses as they came in, and ``seeing`` is how they look to the senses now."""
         judge = self.cortex.still()
         for _ in range(int(self.cfg.replays * awake / self.cfg.batch)):
             slots = memory.followed(self.rng, self.cfg.batch)
             if len(slots):
                 self._relive(memory.moments(slots),
-                             memory.moments((slots + 1) % memory.lasting.slots), judge)
+                             memory.moments((slots + 1) % memory.lasting.slots), judge, seeing)
                 self._settle()
 
     def _settle(self) -> None:
@@ -79,13 +85,15 @@ class Striatum:
                                   self.cortex.weights + self.cortex.biases):
             settled += self.cfg.settling * (quick - settled)
 
-    def _scene(self, moments: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
-        """What was sensed and what was held in mind. Between them lies the constant that
-        every cue carries."""
+    def _scene(self, moments: np.ndarray,
+               seeing: Callable[[np.ndarray], np.ndarray]) -> Tuple[np.ndarray, np.ndarray]:
+        """What was sensed, as it looks now, and what was held in mind. Between them lies the
+        constant that every cue carries."""
         start = self.senses + 1
-        return moments[:, :self.senses], moments[:, start:start + self.held]
+        return seeing(moments[:, :self.senses]), moments[:, start:start + self.held]
 
-    def _relive(self, moments: np.ndarray, after: np.ndarray, judge: PredictiveCortex) -> None:
+    def _relive(self, moments: np.ndarray, after: np.ndarray, judge: PredictiveCortex,
+                seeing: Callable[[np.ndarray], np.ndarray]) -> None:
         """One batch of remembered moments, and what came after each."""
         terminal, over = moments[:, -3] > 0, moments[:, -2] > 0
         known = terminal | ~over  # time ran out on the rest, so their sequel was never lived
@@ -93,10 +101,11 @@ class Striatum:
             return
         moments, after, terminal = moments[known], after[known], terminal[known]
         rows = np.arange(len(moments))
-        best = self.cortex.sweeps(*self._scene(after)).output.argmax(axis=1)
-        future = judge.sweeps(*self._scene(after)).output[rows, best]
+        sequel = self._scene(after, seeing)
+        best = self.cortex.sweeps(*sequel).output.argmax(axis=1)
+        future = judge.sweeps(*sequel).output[rows, best]
         aim = moments[:, -4] + self.gamma * ~terminal * future
-        seen = self.cortex.sweeps(*self._scene(moments))
+        seen = self.cortex.sweeps(*self._scene(moments, seeing))
         did = moments[:, -5].astype(int)
         signals = np.zeros_like(seen.output)
         signals[rows, did] = np.clip(aim - seen.output[rows, did], -LIMIT, LIMIT)
