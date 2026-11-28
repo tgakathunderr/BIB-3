@@ -302,3 +302,10 @@ seaquest on development seeds 911 and 912 at 100,000 steps. Benchmark so far (se
 -216.1 -203.2, breakout 5.5 6.5, bandit 0.770 0.789, spirals 1.000 1.000.
 Seaquest on development seeds 911 and 912 (reports/phase4_seaquest.jsonl): 0.6 and 0.7, above the pass mark of 0.56, so
 910's 0.1 was the noise of a ten-episode final where one point is a tenth of the score. Every rehearsed world is cleared.
+
+## After the benchmark: Pong and Seaquest, development seeds only
+The benchmark (reports/stage4.md) left Pong at 0.74 and Seaquest at 0.69. Pong's finals swing late (seed 0 sat at 11-12
+for most of life and finished at 4.2). Diagnosis, planned before running, brain unchanged (scratchpad
+diag_settled_actor.py): a settled copy of the actor's synapses, a running average at rate 0.0001 or 0.001 a tick, heard
+only when acting greedily, as the striatum's settled synapses are; Pong 905-907 at full length, against rate 0. Worth
+building into the brain if the mean final rises by more than twice the standard error of the paired differences.

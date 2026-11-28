@@ -133,3 +133,23 @@ python -m pytest -m "not slow"
 python -m arena.benchmark run --agents bib3 --seeds 0 1 2 --jobs 4
 python -m arena.benchmark report
 ```
+
+## The sealed worlds
+
+Opened once, with the benchmark brain (`0d4668d`), at the owner's go-ahead. Six worlds the
+builder had never read, seeds 0-2, scored as the probes are: 0 is random play, 1 is best
+play (`python -m arena.sealed_run`, `reports/sealed.jsonl`).
+
+| World | What it asks | Seeds | Share |
+|---|---|---|---|
+| regulate | keep a drifting body alive with no reward at all | 1.00 1.00 1.00 | 1.00 |
+| duel | beat a hidden machine that reacts to what you play | 0.99 0.74 0.89 | 0.87 |
+| lattice | predict a scrambled ring of cells following one rule | 0.81 0.42 0.83 | 0.69 |
+| switchboard | clear lamps when each switch toggles a hidden set | 0.95 0.34 0.46 | 0.58 |
+| lagged | hold an unstable plant still when every push lands late | -0.12 0.21 0.17 | 0.09 |
+| ledger | foretell a running balance kept over a whole episode | -0.11 -0.06 0.08 | -0.03 |
+
+Two pass the 0.8 floor. Allostasis carries a body with no reward to perfect play, and the
+duel is near best. What fails is memory that must hold an exact quantity for a long time:
+pushes still on their way (lagged) and a sum over the whole episode (ledger). These worlds
+are now seen, so any later work on them is no longer a held-back test.
