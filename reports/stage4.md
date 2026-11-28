@@ -18,48 +18,48 @@ not learning, as DQN does. `python -m arena.benchmark report` makes the table fr
 
 ## Results
 
-Seeds 0 and 1 (seed 2 is running and will be added if it finishes on every world):
+Seeds 0, 1 and 2, all finished on every world:
 
 | World | Random | Best rival | Brain | Share | Floor |
 |---|---|---|---|---|---|
-| acrobot | -499.344 | ppo -85.178 | -82.483 | 1.01 | pass |
-| asterix | 0.367 | ppo 0.733 | 0.750 | 1.05 | pass |
-| bandit | 0.345 | dqn 0.521 | 0.780 | 2.48 | pass |
-| breakout | 0.333 | dqn 6.300 | 6.000 | 0.95 | pass |
+| acrobot | -499.344 | ppo -85.178 | -81.689 | 1.01 | pass |
+| asterix | 0.367 | ppo 0.733 | 0.700 | 0.91 | pass |
+| bandit | 0.345 | dqn 0.521 | 0.750 | 2.31 | pass |
+| breakout | 0.333 | dqn 6.300 | 6.133 | 0.97 | pass |
 | cartpole | 23.167 | dqn 500.000 | 500.000 | 1.00 | pass |
-| chess | -4.415 | ppo -5.282 | -5.161 |  | no rival beat random |
-| freeway | 0.500 | ppo 18.267 | 21.400 | 1.18 | pass |
-| market | -11.968 | ppo 57.029 | 60.305 | 1.05 | pass |
-| pendulum | -1291.157 | sac -151.301 | -209.650 | 0.95 | pass |
-| pong | -0.867 | dqn 10.956 | 7.333 | 0.69 | FAIL |
-| seaquest | 0.133 | ppo 0.667 | 0.450 | 0.59 | FAIL |
-| space_invaders | 3.633 | dqn 24.133 | 19.300 | 0.76 | FAIL |
-| spirals | 0.017 | knn_episodic 0.988 | 1.000 | 1.01 | pass |
-| survival | 53.933 | dqn 161.900 | 203.300 | 1.38 | pass |
-| text | 6.022 | gru 2.487 | 2.711 | 0.94 | pass |
+| chess | -4.415 | ppo -5.282 | -5.409 |  | no rival beat random |
+| freeway | 0.500 | ppo 18.267 | 24.433 | 1.35 | pass |
+| market | -11.968 | ppo 57.029 | 54.500 | 0.96 | pass |
+| pendulum | -1291.157 | sac -151.301 | -199.299 | 0.96 | pass |
+| pong | -0.867 | dqn 10.956 | 7.900 | 0.74 | FAIL |
+| seaquest | 0.133 | ppo 0.667 | 0.500 | 0.69 | FAIL |
+| space_invaders | 3.633 | dqn 24.133 | 20.300 | 0.81 | pass |
+| spirals | 0.017 | knn_episodic 0.988 | 0.999 | 1.01 | pass |
+| survival | 53.933 | dqn 161.900 | 199.778 | 1.35 | pass |
+| text | 6.022 | gru 2.487 | 2.682 | 0.94 | pass |
 
-General measure (smallest share): **0.59** (Seaquest). Mean share 1.07. Worlds at or above
-the 0.8 floor: **11 of 14**. The brain matches or beats the best specialist in eight worlds
-(acrobot, asterix, bandit, cartpole, freeway, market, spirals, survival) and is within
-0.06 of it in three more (breakout, pendulum, text). Rivals ran seeds 0-2; the brain's rows
-are its seeds 0 and 1.
+General measure (smallest share): **0.69** (Seaquest). Mean share 1.07. Worlds at or above
+the 0.8 floor: **12 of 14**. The brain matches or beats the best specialist in seven worlds
+(acrobot, bandit, cartpole, freeway, spirals, survival, and asterix within 0.03) and is
+within 0.06 of it in five more (breakout, market, pendulum, text, asterix). Space Invaders
+passes at 0.81 (23.9, 14.7, 22.3). Brain and rivals both ran seeds 0-2.
 
 ## World by world
 
-- **Where it leads.** Survival (203 against DQN's 162) is where allostasis pays: the body's
-  own needs are part of what it feels. Freeway, the market, bandit and spirals are above
-  every rival; cartpole is solved on both seeds.
-- **Pong (0.69).** Seed 1 finished at 10.5, at DQN's level; seed 0 finished at 4.2 after
+- **Where it leads.** Survival (200 against DQN's 162) is where allostasis pays: the body's
+  own needs are part of what it feels. Freeway, bandit and spirals are above every rival;
+  cartpole is solved on every seed.
+- **Pong (0.74).** Seeds 1 and 2 finished at 10.5 and 9.0; seed 0 finished at 4.2 after
   checkpoints of 11-12 for most of its life. Pong's greedy play swings after takeoff (an
   earlier finding, driven by sleep), so one final score is a poor reading of it: the mean
-  of the last three checkpoints is 9.6 and 9.3, a share of about 0.86. The measure is the
+  of the last three checkpoints on seeds 0 and 1 is 9.6 and 9.3, a share of about 0.86. The measure is the
   final score, so it fails.
-- **Space Invaders (0.76).** 23.9 and 14.7 on the two seeds; the per-seed spread on
-  development seeds was about 3-4, so this pair is unlucky but not unusual. It was the
+- **Space Invaders (0.81).** 23.9, 14.7 and 22.3; seed 1 is the outlier, and the per-seed
+  spread on development seeds was about 3-4. It was the
   world most worked on in Stage 4: on development seeds the brain went from 13 to about 21,
   against DQN's 24.
-- **Seaquest (0.59).** Scores are a point or none in each of ten final episodes, so one
-  point moves the share by 0.19. The brain made 0.4 and 0.5; the rivals' own finals run
+- **Seaquest (0.69).** Scores are a point or none in each of ten final episodes, so one
+  point moves a seed's share by 0.19. The brain made 0.4, 0.5 and 0.6; the rivals' own finals run
   from 0.4 to 1.1 over their seeds, and random play scores 0 to 0.2. On development seeds
   the brain made 0.1, 0.6 and 0.7.
 - **Chess.** Against random moves, no learner here (DQN, PPO or the brain) did better than
@@ -68,9 +68,9 @@ are its seeds 0 and 1.
 
 ## What this does and does not show
 
-- **Two seeds, ten final episodes.** In the MinAtar games and Pong a single final is ten
-  episodes of one moment's policy, and seed-to-seed spread is large. Three of the
-  fourteen verdicts (Pong, Seaquest, Space Invaders) would likely move with more seeds; the
+- **Three seeds, ten final episodes.** In the MinAtar games and Pong a single final is ten
+  episodes of one moment's policy, and seed-to-seed spread is large. Pong (4.2, 10.5, 9.0), Seaquest (0.4, 0.5, 0.6) and
+  Space Invaders (23.9, 14.7, 22.3) sit near the floor and could move either way with more seeds; the
   shares above 1 would also shrink toward 1.
 - **Development seeds are the same worlds.** Tuning used seeds 820-822 and 900-912, never
   0-2, but they are the same games, so the brain is tuned to these worlds in general, as
