@@ -512,7 +512,7 @@ def test_sleep_keeps_each_lesson_as_it_is_now_understood():
 
 def _remembering_corridors(thread, length=12, walks=1):
     """A brain that remembers walking a corridor, rewarded only at its end."""
-    brain = BIB(BrainConfig(dreams=length * walks, thread=thread, habit=0.0)).plug(
+    brain = BIB(BrainConfig(dreams=length * walks, thread=thread, habit=0.0, felt=0)).plug(
         NerveSpec(size=length), MotorSpec(size=2), 0)
     for _ in range(walks):
         for room in range(length):
@@ -560,7 +560,7 @@ def test_a_moment_is_kept_as_sensed_and_relived_as_the_senses_now_see_it():
     """What is usual for the senses keeps changing, so a memory is kept as it came in and is
     seen again through the senses as they are now adapted, as any new sight would be."""
     world = make_world("spirals", 0, "train")
-    brain = _brain(world, BrainConfig(sleep=10_000))
+    brain = _brain(world, BrainConfig(sleep=10_000, felt=0))
     for _ in range(6):
         obs = np.asarray(world.reset(), dtype=np.float64)
         brain.act(obs, 0.0, True)
@@ -568,6 +568,38 @@ def test_a_moment_is_kept_as_sensed_and_relived_as_the_senses_now_see_it():
     moment = brain.lessons.moment((brain.lessons.lasting.count - 1) % brain.lessons.lasting.slots)
     assert np.allclose(moment[:obs.size], obs, atol=1e-6)
     assert np.allclose(brain._relived(moment)[0], brain.norm(obs), atol=1e-5)
+
+
+def test_the_body_feels_exactly_the_last_commands_it_sent():
+    """A push may land some ticks after it is sent, so the last few are felt as they were."""
+    world = make_world("pendulum", 0, "train")
+    brain = _brain(world, BrainConfig(felt=3))
+    assert brain.norm.mean.size == world.nerves.size + 3 * world.motor.size
+    obs, sent = world.reset(), []
+    for _ in range(4):
+        action = brain.act(obs, 0.0, True)
+        sent.append(np.asarray(brain.motor.command(brain.before[0].output, action)))
+    assert np.allclose(brain.felt, np.concatenate(sent[-1:-4:-1]))
+
+
+def test_what_was_sent_is_forgotten_when_a_stretch_of_life_ends():
+    world = make_world("pendulum", 0, "train")
+    brain = _brain(world, BrainConfig(felt=3))
+    obs = world.reset()
+    brain.act(obs, 0.0, True)
+    brain.end(obs, 0.0, True, True)
+    assert not brain.felt.any()
+
+
+def test_body_state_is_still_read_from_the_end_of_the_senses_when_commands_are_felt():
+    world = make_world("survival", 0, "train")
+    brain = _brain(world, BrainConfig(felt=3))
+    assert brain.drives.intero == world.nerves.intero
+
+
+def test_reading_symbols_feels_no_commands():
+    world = make_world("text", 0, "train")
+    assert _brain(world, BrainConfig(felt=3)).felt.size == 0
 
 
 def test_a_brain_that_never_sleeps_keeps_no_moments():
@@ -945,7 +977,8 @@ def test_narrow_senses_keep_their_whole_history(name):
              else make_world(name, 0, "train"))
     brain = _brain(world)
     assert brain.foresight.spans == ForecastConfig().spans
-    assert brain.foresight.seen == world.nerves.size * BrainConfig().memory
+    felt = 0 if world.nerves.kind == "categorical" else BrainConfig().felt * world.motor.size
+    assert brain.foresight.seen == (world.nerves.size + felt) * BrainConfig().memory
     assert brain.cerebellum.gated
 
 

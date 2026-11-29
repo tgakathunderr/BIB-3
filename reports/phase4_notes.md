@@ -323,3 +323,14 @@ Result (reports/phase4_efference_sealed.jsonl, phase4_efference_families.jsonl):
 with and without it on every seed (1.00, 0.66, 0.73). Grid 0.905 (0.963 0.784 0.968), bandit 0.780, reroute 0.518 (0.509
 0.557 0.489) against 0.576, a fall of 0.058. Not kept (patch in scratchpad efference.patch). Lagged needs more than a
 fading trace of what was sent: an exact memory of the last few commands, and a model that knows when they land.
+Changed next, before any run: the body feels exactly the last four commands it sent, as a sense ahead of the others
+(BrainConfig.felt, lesion 0; cleared at each pause; not for symbol streams), so the actor, critic, cerebellum and
+striatum all see the pushes still on their way. Planned before running: lagged 100-102 against felt 0, grid, reroute
+and bandit against 0.938, 0.576 and 0.795. Kept if lagged rises by more than twice the standard error of the paired
+differences and none of the three falls by more than 0.05; then Space Invaders, Pendulum and Pong on development seeds.
+Result (reports/phase4_felt_lagged.jsonl, phase4_felt_families.jsonl): lagged with the last four commands felt 0.852
+(0.927 0.837 0.791), without 0.046 (0.001 0.063 0.075), gain 0.81 on every seed; reroute 0.776 (0.747 0.773 0.809)
+against 0.576; grid 0.980 (0.947 1.003 0.989) against 0.938; bandit 0.753 (0.761 0.745) against 0.795, a fall of
+0.042. Kept by its rule. (lab.compare ignored the new "felt" knob at first, so the first "without" runs were the new
+brain; the baseline was rerun once it was passed through.) Next, as planned: Space Invaders, Pendulum and Pong on
+development seeds.

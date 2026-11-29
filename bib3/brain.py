@@ -53,6 +53,16 @@ class BrainConfig:
     vitals: bool = True  # heed the senses a body marks as its own state; lesion: False
     will: float = 0.0  # what each further moment of life is worth in itself
     vitality: float = 0.0  # how fast the sense of life left is learned; lesion: 0
+    felt: int = 4  # how many of the last commands sent are felt exactly, as a sense; lesion: 0
+
+
+@dataclass(frozen=True)
+class _Senses:
+    """What a body senses, once the commands it last sent are felt alongside."""
+
+    size: int
+    kind: str
+    intero: int
 
 
 class Brain:
@@ -61,6 +71,11 @@ class Brain:
     def __init__(self, nerves, motor, seed: int, cfg: BrainConfig,
                  cores: Optional[Tuple[Optional[Core], ...]] = None) -> None:
         self.rng = np.random.default_rng(seed)
+        # A push may land some ticks after it is sent, so the body feels the last few it sent,
+        # ahead of what it senses: the body's own state stays at the end, where drives read it.
+        width = 0 if nerves.kind == "categorical" else cfg.felt * motor.size
+        self.felt = np.zeros(width)  # the commands last sent, newest first
+        nerves = _Senses(nerves.size + width, nerves.kind, nerves.intero)
         self.norm = SensoryNorm(nerves.size)
         self.drives = Drives(nerves.intero if cfg.vitals else 0)
         self.vitality = Vitality(nerves.size, cfg.will, cfg.ganglia.gamma, cfg.vitality)
@@ -182,9 +197,12 @@ class Brain:
         Life is one stream of these and needs nothing else. ``pause`` says that what is
         sensed next will not follow from this, and ``final`` that nothing more was to come
         of it; either closes the thought in flight, and then there is nothing to choose."""
+        if obs is not None and self.felt.size:
+            obs = np.concatenate([self.felt, np.asarray(obs, dtype=np.float64)])
         felt = reward + self.drives.feel(obs) + self._alive(obs, final, learn)
         if pause or final:
             self._close(obs, felt, final, learn)
+            self.felt = np.zeros_like(self.felt)  # what follows a pause was not set going here
             return None
         x = self._scaled(obs, learn)
         sensed = np.asarray(obs, dtype=np.float64) if self.categorical else x
@@ -199,6 +217,9 @@ class Brain:
         acted, valued = self._plan(x, self._intend(x, held), learn), self.critic.sweep(x, held)
         self.cue, self.held, self.sensed = self._cue(x), held, np.asarray(obs, dtype=np.float64)
         self.action = self.motor.choose(acted.output, learn, self.rng)
+        if self.felt.size:
+            sent = np.asarray(self.motor.command(acted.output, self.action), dtype=np.float64)
+            self.felt = np.concatenate([sent, self.felt[:-sent.size]])
         if learn:
             credit = self.motor.credit(acted.output, self.action)
             for voice in self.voices:
@@ -325,7 +346,8 @@ class Brain:
 
     def predict(self) -> np.ndarray:
         guess = self.foresight.expected()
-        return guess if self.categorical else self.norm.restore(guess)
+        # what the body last sent is known, not foretold: only what the world will show is
+        return guess if self.categorical else self.norm.restore(guess)[self.felt.size:]
 
 
 class BIB:

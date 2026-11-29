@@ -229,7 +229,8 @@ def _live(brain, ticks=600, seed=0):
 
 
 def _brain(**kwargs):
-    return BIB(BrainConfig(**kwargs)).plug(NerveSpec(ROOMS), MotorSpec(2), 0)
+    """A corridor brain, its senses the rooms alone, as the tests hand them to it."""
+    return BIB(BrainConfig(**{"felt": 0, **kwargs})).plug(NerveSpec(ROOMS), MotorSpec(2), 0)
 
 
 def test_values_dreamt_speak_to_what_the_brain_does():

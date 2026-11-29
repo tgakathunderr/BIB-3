@@ -41,7 +41,7 @@ def config(c: dict) -> BrainConfig:
                               **({"spans": tuple(c["spans"])} if "spans" in c else {}),
                               **{k: c[k] for k in ("rate", "settling") if k in c})
     extra = {"hidden": tuple(c["hidden"])} if "hidden" in c else {}
-    extra.update({k: c[k] for k in ("habit", "lessons", "sleep", "dreams", "foresight", "depth", "beyond", "vitals", "will", "vitality", "course", "paths", "thread", "vivid") if k in c})
+    extra.update({k: c[k] for k in ("habit", "lessons", "sleep", "dreams", "foresight", "depth", "beyond", "vitals", "will", "vitality", "course", "paths", "thread", "vivid", "felt") if k in c})
     if "ganglia" in c:
         extra["ganglia"] = GangliaConfig(**c["ganglia"])
     if "cerebellum" in c:
