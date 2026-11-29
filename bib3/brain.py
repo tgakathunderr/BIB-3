@@ -101,8 +101,8 @@ class Brain:
                                    self._moment_size(nerves, motor, cfg) if cfg.sleep else 0)
         self.discrete = motor.kind != "continuous"
         # A list of open actions can be weighed one by one. Reading symbols needs no actions.
-        self.striatum = Striatum(nerves.size, motor.size, cfg.held.width, seed, cfg.striatum,
-                                 cfg.ganglia.gamma, weighing) if (
+        self.striatum = Striatum(nerves.size - self.felt.size, motor.size, cfg.held.width, seed,
+                                 cfg.striatum, cfg.ganglia.gamma, weighing, self.felt.size) if (
             self.discrete and not self.categorical and cfg.sleep and cfg.habit
             and cfg.striatum.say) else None  # it learns from the moments that lessons keep
         self.held = np.zeros(cfg.held.width)  # working memory as it was when the cue was sensed
@@ -164,7 +164,7 @@ class Brain:
         if self.habit:
             acted.output = acted.output + self.habit * self.lessons.advise(self._cue(x))
         if self.striatum:
-            acted.output = acted.output + self.striatum.advice(x, held)
+            acted.output = acted.output + self.striatum.advice(x[self.felt.size:], held)
         return acted
 
     def _plan(self, x: np.ndarray, acted: Activity, learn: bool) -> Activity:

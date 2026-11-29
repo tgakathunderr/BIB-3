@@ -334,3 +334,14 @@ against 0.576; grid 0.980 (0.947 1.003 0.989) against 0.938; bandit 0.753 (0.761
 0.042. Kept by its rule. (lab.compare ignored the new "felt" knob at first, so the first "without" runs were the new
 brain; the baseline was rerun once it was passed through.) Next, as planned: Space Invaders, Pendulum and Pong on
 development seeds.
+Felt commands, Space Invaders 904-907 at 100,000 steps (reports/phase4_felt_si.jsonl): 16.3 (14.2 11.5 20.9 18.6)
+against 20.5, a fall of 4.2. Pong 906 and 907 rose (10.8, 11.0; 906 was 8.3 without). Space Invaders is the world the
+striatum carries, and worth that hears its own last action can learn that what it just did foretells reward. Changed,
+before any run: the striatum does not hear the felt commands (worth depends on where the body is, not on what it just
+did); every other part still does. Planned before running: Space Invaders 904-907, Pong 905-907, grid, reroute and
+bandit. Kept if Space Invaders is at least 19.5 and the families stay within 0.05 of their felt results (grid 0.980,
+reroute 0.776, bandit 0.753).
+Result (reports/phase4_hide.jsonl; phase4_felt_control.jsonl): with the striatum deaf to the felt commands, Space
+Invaders 20.8 (25.1 17.7 20.9 19.6), Pong 10.57 (10.8 10.37 10.53), grid 0.956, reroute 0.778 (0.786 0.725 0.824),
+bandit 0.753. Kept by its rule. Felt commands with the striatum hearing them, against none: Pong 10.87 (906, 907)
+against 10.30 (10.5 8.27 12.13); Pendulum -235.3 (-237.5 -233.0) against -328.8 (-184.4 -473.1).

@@ -49,8 +49,10 @@ class StriatumConfig:
 
 class Striatum:
     def __init__(self, senses: int, actions: int, held: int, seed: int, cfg: StriatumConfig,
-                 gamma: float, core: Optional[Core] = None) -> None:
-        self.senses, self.held, self.cfg, self.gamma = senses, held, cfg, gamma
+                 gamma: float, core: Optional[Core] = None, skip: int = 0) -> None:
+        # ``skip``: the senses ahead of the world's that worth does not hear (the commands last
+        # sent): what an action is worth depends on where the body is, not on what it just did.
+        self.senses, self.held, self.cfg, self.gamma, self.skip = senses, held, cfg, gamma, skip
         self.rng = np.random.default_rng(seed + SEED_OFFSET)
         self.cortex = PredictiveCortex(senses, cfg.hidden, actions, self.rng, empty_input=True,
                                        core=core, aside=held)
@@ -89,8 +91,9 @@ class Striatum:
                seeing: Callable[[np.ndarray], np.ndarray]) -> Tuple[np.ndarray, np.ndarray]:
         """What was sensed, as it looks now, and what was held in mind. Between them lies the
         constant that every cue carries."""
-        start = self.senses + 1
-        return seeing(moments[:, :self.senses]), moments[:, start:start + self.held]
+        start = self.skip + self.senses + 1
+        seen = seeing(moments[:, :self.skip + self.senses])[:, self.skip:]
+        return seen, moments[:, start:start + self.held]
 
     def _relive(self, moments: np.ndarray, after: np.ndarray, judge: PredictiveCortex,
                 seeing: Callable[[np.ndarray], np.ndarray]) -> None:

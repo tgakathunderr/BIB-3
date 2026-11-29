@@ -1,0 +1,15 @@
+{"variant": "hide", "name": "bandit", "seed": 900, "score": 0.773, "seconds": 242, "curve": [[1500, 0.64], [3000, 0.7], [4500, 0.695], [6000, 0.805], [7500, 0.745], [9000, 0.79], [10500, 0.775], [12000, 0.74]]}
+{"variant": "hide", "name": "bandit", "seed": 901, "score": 0.733, "seconds": 246, "curve": [[1500, 0.765], [3000, 0.72], [4500, 0.84], [6000, 0.76], [7500, 0.77], [9000, 0.805], [10500, 0.83], [12000, 0.75]]}
+{"variant": "hide", "name": "grid", "seed": 820, "score": 0.939, "seconds": 1477}
+{"variant": "hide", "name": "grid", "seed": 821, "score": 0.969, "seconds": 1471}
+{"variant": "hide", "name": "grid", "seed": 822, "score": 0.96, "seconds": 1042}
+{"variant": "hide", "name": "pong", "seed": 906, "score": 10.367, "seconds": 4794, "curve": [[18761, -0.9], [37632, 1.4], [56266, 9.7], [75084, 5.7], [94095, 8.9], [112612, 8.2], [131408, 9.5], [150187, 10.8]]}
+{"variant": "hide", "name": "pong", "seed": 905, "score": 10.8, "seconds": 4801, "curve": [[18756, -0.1], [37872, 5.0], [56731, 10.1], [75065, 10.8], [93896, 9.6], [112710, 10.6], [131423, 12.1], [150153, 12.1]]}
+{"variant": "hide", "name": "pong", "seed": 907, "score": 10.533, "seconds": 4846, "curve": [[18811, -0.4], [37573, 6.0], [56763, 1.6], [75406, 12.0], [93757, 10.7], [112523, 12.3], [131381, 11.6], [150572, 10.0]]}
+{"variant": "hide", "name": "space_invaders", "seed": 907, "score": 19.6, "seconds": 4901, "curve": [[20014, 15.333], [40153, 19.667], [60086, 21.667], [80074, 9.0], [100049, 18.333]]}
+{"variant": "hide", "name": "space_invaders", "seed": 904, "score": 25.1, "seconds": 4905, "curve": [[20021, 18.0], [40428, 16.0], [60275, 13.333], [80242, 45.333], [100000, 18.333]]}
+{"variant": "hide", "name": "space_invaders", "seed": 905, "score": 17.7, "seconds": 4913, "curve": [[20108, 17.0], [40017, 22.333], [60050, 30.0], [80085, 21.333], [100151, 35.333]]}
+{"variant": "hide", "name": "space_invaders", "seed": 906, "score": 20.9, "seconds": 4919, "curve": [[20030, 10.667], [40226, 15.0], [60130, 22.0], [80094, 21.0], [100240, 22.667]]}
+{"variant": "hide", "name": "reroute", "seed": 822, "score": 0.824, "seconds": 511}
+{"variant": "hide", "name": "reroute", "seed": 820, "score": 0.786, "seconds": 716}
+{"variant": "hide", "name": "reroute", "seed": 821, "score": 0.725, "seconds": 548}

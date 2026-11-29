@@ -260,6 +260,19 @@ def test_values_are_heard_only_as_far_as_dopamine_bears_them_out():
     assert not striatum.advice(x, held).any()
 
 
+def test_worth_hears_where_the_body_is_not_what_it_just_did():
+    brain = BIB(BrainConfig(felt=3, sleep=100)).plug(NerveSpec(ROOMS), MotorSpec(2), 0)
+    assert brain.striatum.senses == ROOMS and brain.striatum.skip == 3 * 2
+    _live(brain)
+    x, held = brain.norm(np.r_[np.zeros(6), np.eye(ROOMS)[1]]), np.zeros(brain.held.size)
+    other = x.copy()
+    other[:6] = 1.0  # other commands last sent, same place
+    told = brain._intend(x, held).output - brain._intend(other, held).output
+    unheard = (brain.actor.sweep(x, held).output - brain.actor.sweep(other, held).output
+               + brain.habit * (brain.lessons.advise(brain._cue(x)) - brain.lessons.advise(brain._cue(other))))
+    assert np.allclose(told, unheard)  # worth adds the same to both
+
+
 def test_a_striatum_lesion_learns_and_says_nothing():
     brain = _brain(sleep=100, striatum=StriatumConfig(say=0.0))
     _live(brain)
