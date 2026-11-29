@@ -16,7 +16,37 @@ arena's, the same for every agent (`arena/runner.py`). The brain acts greedily w
 not learning, as DQN does. `python -m arena.benchmark report` makes the table from
 `reports/stage4.jsonl`.
 
-## Results
+## Latest: brain `b30cf1d` (the body feels its last commands)
+
+After the sealed worlds showed that nothing in the brain held a push still on its way, the
+body was made to feel exactly the last four commands it sent, as a sense (the striatum
+excepted, see `reports/phase4_notes.md`). The whole benchmark was run again, seeds 0-2,
+rows in `reports/stage4_b30cf1d.jsonl`:
+
+| World | Share before (`0d4668d`) | Share now | Floor |
+|---|---|---|---|
+| acrobot | 1.01 | 0.99 | pass |
+| asterix | 0.91 | 0.91 | pass |
+| bandit | 2.31 | 1.96 | pass |
+| breakout | 0.97 | 1.01 | pass |
+| cartpole | 1.00 | 1.00 | pass |
+| freeway | 1.35 | 1.50 | pass |
+| market | 0.96 | 0.97 | pass |
+| pendulum | 0.96 | 0.84 | pass |
+| pong | 0.74 | **0.82** | pass |
+| seaquest | 0.69 | 0.69 | FAIL |
+| space_invaders | 0.81 | **1.05** | pass |
+| spirals | 1.01 | 1.01 | pass |
+| survival | 1.35 | 1.49 | pass |
+| text | 0.94 | 0.94 | pass |
+
+**13 of 14** worlds at or above the floor (12 before), mean share 1.08 (1.07). Pong and
+Space Invaders are now above it; Seaquest (0.4-0.7 points a game, 0.69) is the one world
+below, and sets the general measure at 0.69. Pendulum fell from 0.96 to 0.84 (seed 0 made
+-469), so feeling commands helps some control and costs some. Chess is still left out.
+The section below is the earlier brain's full report, kept as it was.
+
+## Results (brain `0d4668d`)
 
 Seeds 0, 1 and 2, all finished on every world:
 
