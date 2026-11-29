@@ -1,0 +1,12 @@
+{"variant": "copy", "world": "duel", "seed": 100, "share": 0.9999999999999993}
+{"variant": "none", "world": "duel", "seed": 100, "share": 0.9999999999999993}
+{"variant": "none", "world": "duel", "seed": 102, "share": 0.7293140861051645}
+{"variant": "copy", "world": "duel", "seed": 102, "share": 0.7293140861051645}
+{"variant": "copy", "world": "duel", "seed": 101, "share": 0.6571884671665715}
+{"variant": "none", "world": "duel", "seed": 101, "share": 0.6571884671665715}
+{"variant": "none", "world": "lagged", "seed": 100, "share": 0.0005879518556159168}
+{"variant": "copy", "world": "lagged", "seed": 100, "share": 0.11218890200979745}
+{"variant": "none", "world": "lagged", "seed": 102, "share": 0.07513879719447206}
+{"variant": "copy", "world": "lagged", "seed": 102, "share": -0.02867130208062495}
+{"variant": "copy", "world": "lagged", "seed": 101, "share": 0.2669404128829191}
+{"variant": "none", "world": "lagged", "seed": 101, "share": 0.06314610073811311}

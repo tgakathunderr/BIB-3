@@ -309,3 +309,17 @@ for most of life and finished at 4.2). Diagnosis, planned before running, brain 
 diag_settled_actor.py): a settled copy of the actor's synapses, a running average at rate 0.0001 or 0.001 a tick, heard
 only when acting greedily, as the striatum's settled synapses are; Pong 905-907 at full length, against rate 0. Worth
 building into the brain if the mean final rises by more than twice the standard error of the paired differences.
+
+## After the sealed worlds
+Sealed results at 0d4668d (reports/stage4.md): lagged 0.09 and ledger -0.03 fail outright; both need an exact quantity held
+for long. Working memory heard only the senses, so nothing held a push already sent but not yet landed. Changed, before any
+run: working memory also hears an efference copy of each command sent (MemoryConfig.efference, lesion False). The sealed
+worlds are now seen, so they are used from here as development worlds at fresh seeds (100-102), never 0-2 again. Planned
+before running: lagged and duel 100-102 against the brain without the copy (efference False), and grid, reroute and bandit
+against 0.938, 0.576 and 0.795. Kept if lagged rises by more than twice the standard error of the paired differences and
+none of grid, reroute, bandit or duel falls by more than 0.05.
+Result (reports/phase4_efference_sealed.jsonl, phase4_efference_families.jsonl): lagged with the copy 0.117 (0.112 0.267
+-0.029), without 0.046 (0.001 0.063 0.075); paired gain 0.070, standard error 0.091, so no clear gain. Duel was the same
+with and without it on every seed (1.00, 0.66, 0.73). Grid 0.905 (0.963 0.784 0.968), bandit 0.780, reroute 0.518 (0.509
+0.557 0.489) against 0.576, a fall of 0.058. Not kept (patch in scratchpad efference.patch). Lagged needs more than a
+fading trace of what was sent: an exact memory of the last few commands, and a model that knows when they land.
