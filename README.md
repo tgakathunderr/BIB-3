@@ -104,3 +104,5 @@ python -m arena.lifetime --seeds 820 821 822 --scale 0.5
 ## Where it stands
 
 See `reports/stage4.md` for the latest benchmark table and its limits.
+The research note `papers/BIB-3_one_brain_many_worlds.md` scores the brain against the BIB
+charter, held-back worlds included, and says plainly what is not yet met.

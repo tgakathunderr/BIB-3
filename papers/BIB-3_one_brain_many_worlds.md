@@ -1,0 +1,205 @@
+# One Brain, Many Worlds: BIB-3, a General Learning Architecture Without Backpropagation
+
+*UnikAI research note, BIB-3 branch `phase-2`, brain at commit `b30cf1d`. Draft of 30 November 2026.*
+
+## Abstract
+
+BIB-3 is a single, task-blind brain architecture built under the four principles of Organismic AI (OAI):
+closed-loop allostasis, continuous time, local online plasticity and sleep consolidation. Nothing in the
+brain computes backpropagation's gradients; a test fails the build if anything does. The same code, with the
+same settings, is plugged into fifteen worlds through one socket that passes anonymous numbers in and actions
+out: five MinAtar games, Pong, CartPole, Acrobot, continuous Pendulum control, a survival world with body
+state, a bandit, a two-spirals classification, a market, chess against random moves, and Shakespeare text.
+On three held-out seeds per world it reaches at least 80% of the way from random play to the best of several
+standard specialists (DQN, PPO, SAC, GRU, transformer, nearest-neighbour memory) in 13 of 14 scored worlds,
+with a mean share of 1.08. It was then plugged, once, into six worlds held back from development; it passed two,
+including a body with no reward at all (perfect play from allostasis alone), and failed four, three of which
+need memory that holds an exact quantity for a long time. We report what holds, what does not, and what the
+charter's own tests still leave unanswered.
+
+## 1. What we set out to build
+
+The BIB charter (`BIB_CHARTER.md`) is the yardstick for everything below. It asks for:
+
+- **One task-blind brain.** It is never told the task; every domain arrives as anonymous numbers through one
+  socket, `brain.plug()`, with no task logic inside or around it.
+- **The four OAI principles as a hard boundary.** No score justifies crossing them, and there is no backprop.
+- **Superiority through generality.** Not beating each specialist by a margin, but working well at a
+  comparable level everywhere and never falling off in any domain.
+- **Depth.** Mechanisms must keep working as the brain grows deeper and larger.
+- **Honest evidence.** Held-out evaluation, real environments, honest baselines, matched budgets, scaling
+  curves, and reserve worlds nobody looks at during development.
+
+The charter's end-state test has three parts: work well everywhere including held-back worlds; handle
+complex tasks including coherent text and keep improving with size; and let one brain instance learn many
+worlds in sequence without losing old skills. This note is scored against those, not against any rival's
+leaderboard.
+
+## 2. The architecture
+
+Every part learns from local signals only: what its own neurons did, what reached them, and a broadcast
+neuromodulator.
+
+| Part | Role |
+|---|---|
+| Predictive cortex | A deep residual stream. Errors travel down separate feedback synapses that learn to mirror the forward ones, so there is no weight transport. |
+| Gain control | Each neuron scales what teaches it by how loud that has lately been, so one learning rate serves every world. The synapse keeps nothing but its weight; this is not an optimiser. |
+| Basal ganglia | Actor and critic; dopamine gates eligibility traces. |
+| Striatum | The worth of each action, learned only in sleep by reliving batches of remembered moments, judged by the self that fell asleep. Its synapses learn at two speeds and waking life hears the settled ones. |
+| Standing | A voice that advises action is heard only as far as dopamine has borne out its promises. |
+| Hippocampus | One-shot memory recalled by similarity. |
+| Working memory | Neurons with many time constants hold the recent past. |
+| Felt commands | The body feels exactly the last four commands it sent, as a sense, because a push may land ticks after it is sent. The striatum is deaf to them. |
+| Cerebellum and imagination | A forward model learned from experience, used to plan a few choices ahead, or whole courses of movement when the body moves continuously. |
+| Forecast | Predicts every sense: symbols as odds, real values as values. |
+| Drives | Allostasis: where a body marks some senses as its own state, the distance from each setpoint is a drive, and relief is felt whether or not the world pays. |
+| Sleep | Every few thousand moments the brain sleeps on its own and relives remembered moments with today's judgement. |
+
+**How each OAI principle is met.**
+*Allostasis*: drives are felt from body state; dopamine is the gap between what was felt and what was expected.
+*Continuous time*: life is one stream of `tick`s, and nothing announces an episode; a pause only says that what
+comes next does not follow. *Local plasticity*: every change is pre times post times a neuromodulator, through
+the whole life, and `tests/test_oai.py` with `arena/guardrails.py` keeps backprop, optimisers and task names out
+of `bib3/`. *Sleep*: dreams relive moments, and the striatum learns only then.
+
+## 3. Method
+
+The arena (`arena/`) gives every agent the same data and steps per world, with train and held-out splits and
+scrambled wiring, so nothing about a world's layout can be known in advance. The brain's settings were developed
+on seeds 820-822 (generated families) and 900-916 (worlds) and frozen; the benchmark uses seeds 0-2, never touched
+during development. Every change was tested against a rule written down before it ran, logged in
+`reports/phase4_notes.md`; most changes failed their rule and were dropped. The six sealed worlds
+(`arena/worlds/sealed.py`) were not read by the builder until the owner's go-ahead, and were then run once.
+
+The headline measure is the **share**: where the brain lands between random play (0) and the best rival (1) on
+the mean final score of three seeds. A world passes at 0.8. Chess is left out: no learner, rival or brain, beat
+random moves within the budget.
+
+## 4. Results
+
+### 4.1 Fifteen worlds, three held-out seeds
+
+| World | Kind | Share | |
+|---|---|---|---|
+| Survival | body state, allostasis | 1.49 | |
+| Freeway | MinAtar game | 1.50 | |
+| Bandit | changing rules, memory | 1.96 | |
+| Space Invaders | MinAtar game | 1.05 | |
+| Breakout | MinAtar game | 1.01 | |
+| Spirals | classification | 1.01 | |
+| CartPole | control | 1.00 (500 on every seed) | |
+| Acrobot | control | 0.99 | |
+| Market | stream of prices | 0.97 | |
+| Text (Shakespeare) | prediction, bits per character | 0.94 | |
+| Asterix | MinAtar game | 0.91 | |
+| Pendulum | continuous control | 0.84 | |
+| Pong | game | 0.82 | |
+| Seaquest | MinAtar game | 0.69 | below the floor |
+| Chess vs random | game | not scored | no learner beat random |
+
+13 of 14 scored worlds pass; the mean share is 1.08 and the smallest is 0.69 (rows in `reports/stage4_b30cf1d.jsonl`).
+Seaquest scores a point or none in each of ten final games, so one point moves a seed's share by 0.19; on six
+development seeds with thirty final games the same brain makes 0.767 points a game, a share of about 1.19. We report
+the benchmark's 0.69 as the number and give the development evidence beside it.
+
+### 4.2 Held-back worlds, first contact
+
+| World | What it asks | Share (seeds 0, 1, 2) | Mean |
+|---|---|---|---|
+| Regulate | keep a drifting body alive with no reward at all | 1.00 1.00 1.00 | 1.00 |
+| Duel | beat a hidden machine that reacts to your moves | 0.99 0.74 0.89 | 0.87 |
+| Lattice | predict a scrambled ring of cells following one rule | 0.81 0.42 0.83 | 0.69 |
+| Switchboard | clear lamps when each switch toggles a hidden set | 0.95 0.34 0.46 | 0.58 |
+| Lagged | hold an unstable plant still when pushes land late | -0.12 0.21 0.17 | 0.09 |
+| Ledger | foretell a running balance kept over a whole episode | -0.11 -0.06 0.08 | -0.03 |
+
+These are the honest test of generality, and the brain passes two of six. *Regulate* is the cleanest support
+for OAI in this work: with no reward signal anywhere, allostasis alone brought the body to perfect play on
+every seed. What fails is exact memory over long spans. After the sealed run, giving the body an exact felt
+record of its last commands raised *lagged* from 0.05 to 0.85 on fresh seeds (100-102); because that change was
+guided by the opened world, it is a development result, not a held-back one.
+
+### 4.3 Depth
+
+Inside a text-only lab (`lab/scaling.py`, 2 million characters of Shakespeare), the brain's local learning rule
+was compared with backpropagation on the same network at depths 1 to 8:
+
+| Depth | Local rule (bits) | Backprop (bits) |
+|---|---|---|
+| 1 | 2.80 | 2.79 |
+| 2 | 2.67 | 2.67 |
+| 4 | 2.63, 2.59 | 2.60, 2.59 |
+| 8 | 2.72, 2.47 | 2.74, 2.46 |
+
+At this size the local rule matches backprop at every depth, so credit assignment without backprop is not what
+limits the brain on text. The curve over depth is noisy between seeds, and this is a lab for the cortex alone,
+not the whole brain.
+
+### 4.4 One brain, many worlds
+
+A single brain lived through nine worlds in sequence (`arena/lifetime.py`, `reports/phase3_lifetime.jsonl`) and
+learned each later world about as fast as a fresh brain, a little faster on some (recall, reach, Pong), mixed on
+grid, and no differently on text and the chain world. It works, but little carries over.
+
+## 5. Findings from building it
+
+- **Hearing advice by its record.** Seven ways of weighing the striatum's values against the rest of the brain
+  were tried. Every rule that let the values speak louder cost a memory or planning world; only weighing them by
+  how well their promises were kept passed everywhere. Foretelling the dopamine is not proof of choosing well.
+- **Memories seen through today's senses.** Moments stored already normalised by that moment's statistics cost a
+  replay learner about 4 points on Space Invaders; keeping senses raw and normalising them when relived removed
+  the gap.
+- **What a body did is part of where it is, but not of what an action is worth.** Feeling its last commands
+  rescued delayed control and lifted Pendulum and reroute, but when the striatum heard them it learned that its
+  own last move foretold reward and Space Invaders fell from 20.5 to 16.3. Deafening the striatum alone kept every
+  gain.
+- **Phase cells can learn a hidden modular sum with a local rule.** Outside the brain, cells whose phase each
+  symbol turns by a learned angle, each teaching only on its own beat, found ledger's running balance (100%, 100%,
+  73% on three seeds) without being told where the balances fall. They needed 1,500-3,000 episodes, ten times the
+  test budget, so they are not in the brain.
+
+## 6. Against the charter, honestly
+
+| Charter requirement | Status |
+|---|---|
+| Task-blind, one socket, no task logic | Met; enforced by guardrails and the arena's scrambled wiring. |
+| No backprop; the four OAI principles | Met in `bib3/`; enforced by tests. |
+| Held-out evaluation, real environments | Met: three untouched seeds per world, real games, text and markets. |
+| Honest baselines | Partly: random, best play for families, and standard specialists, but rivals ran their usual recipe rather than tuned to their best. |
+| Matched budget | Steps and data matched; compute is not. The brain is far slower (Space Invaders: about 5,300 s against 320 s for DQN). |
+| Scaling curves | Partly: depth sweeps for the cortex on text; no curve over budget for the whole brain. |
+| Held-back worlds | Run once: 2 of 6 passed. Generality is not established. |
+| Works well everywhere, never falls off | Not yet: Seaquest on the benchmark, four of six sealed worlds. |
+| Complex tasks, coherent text | Text prediction is near the GRU (0.94 share); coherence of generated text was not evaluated. |
+| One brain keeps old skills and learns as fast | Learns as fast; carry-over is small; keeping old skills was not measured cleanly. |
+
+## 7. Limitations
+
+- **Small budgets.** Most worlds run for 100,000 steps; families and sealed worlds for 30,000. The ledger result shows
+  some abilities exist but need far more experience than this.
+- **Noisy finals.** Ten final episodes of one moment's policy decide many scores; several verdicts near the floor
+  (Seaquest, Pong, Pendulum) could move either way with more seeds.
+- **Tuned on the same worlds.** Development seeds never overlap the benchmark's, but they are the same games, as any
+  method's hyperparameters are.
+- **Speed.** A moment takes about 25-70 ms including sleep, far slower than the specialists.
+- **Sealed worlds are now seen.** They can no longer serve as a blind test; new reserve worlds are needed.
+
+## 8. What comes next
+
+1. New held-back worlds, written by someone who does not build the brain, kept sealed until the next checkpoint.
+2. Exact long-span memory that learns within a lifetime's budget: the phase-cell result shows the mechanism exists;
+   it must learn ten times faster.
+3. The charter's scaling curves for the whole brain: several budgets per world, with the curve required to keep rising.
+4. A clean continual-learning test: skills measured before and after each new world.
+5. An evaluation of generated text for coherence, not only bits per character.
+
+## Reproduce
+
+```bash
+python -m pytest -m "not slow"                                       # includes the no-backprop test
+python -m arena.benchmark run --agents bib3 --seeds 0 1 2 --jobs 4   # about a day on one machine
+python -m arena.benchmark report
+python -m arena.sealed_run --seeds 0 1 2                             # the reserve worlds (now opened)
+```
+
+Every trial, with the rule it had to pass, is in `reports/phase4_notes.md`; full tables are in `reports/stage4.md`.
