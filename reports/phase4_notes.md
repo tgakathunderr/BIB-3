@@ -354,3 +354,19 @@ Result (reports/phase4_seaquest_b30.jsonl): Seaquest at b30cf1d on development s
 points a game (0.867 0.867 0.433 0.933 0.633 0.867), a share of about 1.19 against the rivals' benchmark scores; five
 seeds of six above the pass mark. The benchmark's 0.5 (seeds 0-2, ten games each) stands as the reported number; nothing
 was changed to chase it.
+
+## Ledger: a running sum kept over a whole stretch of life
+Prototype outside the brain (scratchpad phase_proto.py, phase_rhythm.py): a phase cell turned by a learned angle per symbol,
+taught at the balance by error times how often each symbol was added (a three-factor rule), names ledger's balance 100%,
+100%, 90% on seeds 100-102 when told where balances fall, and at chance with the angles frozen. Not told: every symbol
+teaching stays at chance; cells with beats (every 2-8 symbols, each offset), each teaching only on its beat and adding
+only what falls between, reach 100%, 100% and 73% (16 cells a beat), each settling on the stream's own beat. Built into
+the brain as bib3/rhythm.py, for symbol streams only, mixed into predict() as far as the best cell's guesses beat chance.
+Planned before running: ledger 100-102 against rhythm lesion; duel 100-102, chain and nesting 820-822 against the same;
+text dev seed 900 against the benchmark brain's text (2.68-2.74 on seeds 0-2). Kept if ledger rises by more than twice
+the standard error of the paired differences and none of the others falls by more than 0.05 in share (text: 0.05 bits).
+Result (reports/phase4_rhythm_ledger.jsonl): in the brain, ledger 100-102 with rhythm cells -0.108, -0.030, -0.114; without
+-0.104, -0.028, -0.114. No change; duel was the same with and without (1.00 0.66 0.73). The sealed budget (30,000 symbols,
+about 150 ledger episodes) is far too short: the prototype is still at chance after 150-200 episodes at rates 0.05 to 3.0,
+and finds the balance only after 1,500-3,000. Not kept (saved in scratchpad rhythm_saved/); the other checks were stopped.
+Learning a hidden modular sum from so few episodes needs more than error times eligibility: it is left open.
