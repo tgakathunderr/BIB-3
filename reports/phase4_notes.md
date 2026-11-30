@@ -345,3 +345,12 @@ Result (reports/phase4_hide.jsonl; phase4_felt_control.jsonl): with the striatum
 Invaders 20.8 (25.1 17.7 20.9 19.6), Pong 10.57 (10.8 10.37 10.53), grid 0.956, reroute 0.778 (0.786 0.725 0.824),
 bandit 0.753. Kept by its rule. Felt commands with the striatum hearing them, against none: Pong 10.87 (906, 907)
 against 10.30 (10.5 8.27 12.13); Pendulum -235.3 (-237.5 -233.0) against -328.8 (-184.4 -473.1).
+
+## Seaquest after the second benchmark
+Seaquest is the one benchmark world below the floor (0.5 points a game against a pass mark of 0.56). Measured before any
+change: the benchmark brain b30cf1d on development seeds 911-916 at full length, with 30 final games instead of 10,
+to see whether the shortfall is noise or real.
+Result (reports/phase4_seaquest_b30.jsonl): Seaquest at b30cf1d on development seeds 911-916, 30 final games each: 0.767
+points a game (0.867 0.867 0.433 0.933 0.633 0.867), a share of about 1.19 against the rivals' benchmark scores; five
+seeds of six above the pass mark. The benchmark's 0.5 (seeds 0-2, ten games each) stands as the reported number; nothing
+was changed to chase it.

@@ -42,7 +42,10 @@ rows in `reports/stage4_b30cf1d.jsonl`:
 
 **13 of 14** worlds at or above the floor (12 before), mean share 1.08 (1.07). Pong and
 Space Invaders are now above it; Seaquest (0.4-0.7 points a game, 0.69) is the one world
-below, and sets the general measure at 0.69. Pendulum fell from 0.96 to 0.84 (seed 0 made
+below, and sets the general measure at 0.69. On six development seeds (911-916) with 30 final games each
+instead of ten, the same brain makes 0.767 points a game in Seaquest (share about 1.19;
+`reports/phase4_seaquest_b30.jsonl`), so the shortfall on seeds 0-2 is most likely the
+noise of ten one-point games; it is still the reported number. Pendulum fell from 0.96 to 0.84 (seed 0 made
 -469), so feeling commands helps some control and costs some. Chess is still left out.
 The section below is the earlier brain's full report, kept as it was.
 
