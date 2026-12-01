@@ -3,16 +3,68 @@
 **A brain architecture for Organismic AI: one task-blind brain that learns any kind of world through
 local plasticity alone, with no backpropagation.**
 
-BIB-3 is the third Biologically Inspired Brain from UnikAI Lab, and the first working instance of
-the lab's Organismic AI (OAI) paradigm. One brain, with one configuration and no knowledge of any
-task, learns games, continuous control, a market, classification and language through the same
-system. It reaches the level of standard specialists (DQN, PPO, SAC, GRU, transformers) in most of the
-fifteen worlds it has been tested on, and every synapse learns only from what its own two neurons did
-and a broadcast neuromodulator.
+BIB-3 is the third Biologically Inspired Brain from UnikAI Lab. One brain, with one configuration
+and no knowledge of any task, learns games, continuous control, a market, classification and language
+through the same system, and every synapse learns only from what its own two neurons did and a
+broadcast neuromodulator.
 
 BIB-3 is an architecture, not a codebase. This repository is its reference implementation, in Python
 with NumPy, and the place its measurements were taken. The architecture can be built again in other
 languages, at other scales, or in hardware.
+
+## The breakthrough for Organismic AI
+
+Organismic AI (OAI) is UnikAI Lab's paradigm for general intelligence: a living, self-preserving
+system that acts from internal drives, runs in continuous time, learns throughout its life by local
+plasticity, and consolidates in sleep. **BIB-3 is the first brain to make OAI work.**
+
+Every earlier BIB generation fell short of the paradigm. The lab's own post-mortem found that their
+cortices were frozen random weights or their output never reached action. Their demonstrations
+leaned on help from outside the brain: external networks, hand-made features, hidden backprop or
+hard-coded replies. BIB-3 was rebuilt from the charter up, and in it all four principles are real
+and carry the results:
+
+- **One task-blind brain, many kinds of world.** The same brain, unchanged, learns fifteen worlds:
+  seven games, three control tasks, a bandit, a market, classification, a survival world and
+  Shakespeare text. It reaches at least 80% of the best specialist's level in 13 of the 14 scored, and
+  matches or beats the best specialist in seven.
+- **No backpropagation anywhere.** Every layer learns by local rules, enforced by a test that fails the
+  build if backprop appears.
+- **Drives alone are enough.** In a held-back world it had never seen, with no reward signal at all,
+  allostasis alone brought the body to perfect play on every seed.
+- **Sleep does real work.** What each action is worth is learned only in sleep, by reliving memories.
+
+This moves OAI from a proposal to a demonstrated paradigm.
+
+## Why it matters for bio-inspired, backprop-free AI
+
+A central open question in biologically inspired AI is whether learning without backprop, using only
+local plasticity, can produce capable, general behaviour beyond supervised benchmarks. Most
+backprop-free work studies one setting at a time: image classification for local learning rules, or a
+single control task for three-factor reinforcement learning. BIB-3 offers evidence on the broader
+question, for the field to examine and test:
+
+1. **Breadth.** To our knowledge, few backprop-free systems have been evaluated on as wide a range as
+   this: games, continuous control, prediction of text and series, classification and memory tasks,
+   all with one brain and one configuration.
+2. **Competitiveness.** Measured against standard backprop specialists given the same data, it scores
+   higher than DQN in 9 of 13 worlds and higher than PPO in 7 of 13.
+3. **Depth without backprop.** Its local learning rule, with learned feedback, performs on par with
+   backprop on the same network at depths 1 to 8 on text.
+4. **A whole brain of local mechanisms working together.** These include:
+   - a three-factor actor-critic;
+   - action values learned only in sleep, with per-neuron gain control instead of an optimiser;
+   - one-shot hippocampal memory;
+   - a learned forward model used for planning;
+   - a rule that weighs each part's advice by how well dopamine has borne it out.
+5. **Evidence that internal drives can stand in for reward.**
+6. **A checkable record.** Rules were set before each test, benchmark seeds never touched in
+   development, worlds held back, and every failed trial published.
+
+Its limits are part of that evidence. The scale is small, it uses far more compute than the
+specialists, the rivals were not tuned, and it failed four of six held-back worlds. All of this is set
+out in [docs/OAI_AND_BIB-3.md](docs/OAI_AND_BIB-3.md) and the
+[research note](papers/BIB-3_one_brain_many_worlds.md).
 
 ## Benchmark: one brain against the specialists
 

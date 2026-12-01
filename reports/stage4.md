@@ -1,7 +1,8 @@
 # Stage 4: one brain against finished specialists
 
-One brain, BIB-3 at commit `0d4668d`, learns every world below from nothing, through the
-same system, with local plasticity only. Each rival is a specialist trained afresh on each
+One BIB-3 brain learns every world below from nothing, through the same system, with local
+plasticity only. The current brain is `b30cf1d` (next section); the full report further down is the
+earlier brain, `0d4668d`, kept as it was. Each rival is a specialist trained afresh on each
 world with its usual method (DQN, PPO, SAC, GRU, a transformer, nearest-neighbour memory).
 
 **The measure.** In each world random play scores 0 and the best rival 1; the brain's

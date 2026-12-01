@@ -1,6 +1,6 @@
 # One Brain, Many Worlds: BIB-3, a General Learning Architecture Without Backpropagation
 
-*UnikAI research note, BIB-3 branch `phase-2`, brain at commit `b30cf1d`. Draft of 30 November 2026.*
+*UnikAI Lab research note. Brain at commit `b30cf1d`. 1 December 2026.*
 
 ## Abstract
 
@@ -15,8 +15,30 @@ standard specialists (DQN, PPO, SAC, GRU, transformer, nearest-neighbour memory)
 with a mean share of 1.08; head to head it scores higher than DQN in 9 of 13 worlds (tied in one) and
 higher than PPO in 7 of 13, and trails the GRU and transformer on text and SAC on continuous control. It was then plugged, once, into six worlds held back from development; it passed two,
 including a body with no reward at all (perfect play from allostasis alone), and failed four, three of which
-need memory that holds an exact quantity for a long time. We report what holds, what does not, and what the
-charter's own tests still leave unanswered.
+need memory that holds an exact quantity for a long time. For Organismic AI this is the first working instance of
+the paradigm; for backprop-free, biologically inspired learning it is evidence that local plasticity
+alone can carry one brain to specialist-level competence across many kinds of world. We report what
+holds, what does not, and what the charter's own tests still leave unanswered.
+
+## Contributions
+
+1. **The first working brain of the OAI paradigm.** All four OAI principles (allostasis, continuous
+   time, local plasticity, sleep) are implemented and carry the results, where every earlier BIB
+   generation relied on frozen cortices or help from outside the brain.
+2. **One backprop-free brain across many kinds of world.** A single configuration, with no task logic,
+   learns games, continuous control, text and series prediction, classification and memory tasks, and
+   passes 13 of 14 scored worlds at 80% or more of the best specialist.
+3. **Competitive with standard backprop specialists at matched data**: higher than DQN in 9 of 13
+   worlds and than PPO in 7 of 13.
+4. **Local credit assignment that keeps pace with backprop as depth grows**, at depths 1 to 8 on text.
+5. **Internal drives as a sufficient motive**: perfect play in an unseen world with no reward at all.
+6. **Mechanisms that let local learning work at the scale of a whole brain**, each tested against a rule set
+   before it ran:
+   - action values learned only in sleep, under per-neuron gain control instead of an optimiser;
+   - advice weighed by its record with dopamine;
+   - memories relived through today's senses;
+   - a felt sense of commands in flight, which the value system does not hear.
+7. **A held-back evaluation**, reported including its failures, and a full trial log of what did not work.
 
 ## 1. What we set out to build
 
@@ -104,23 +126,23 @@ Mean final score on held-out episodes over seeds 0-2, every agent with the same 
 Against DQN the brain is higher in 9 of 13 worlds and tied in CartPole; against PPO, higher in 7 of 13;
 it trails the GRU and transformer on text and SAC on Pendulum. As shares of the best specialist:
 
-| World | Kind | Share | |
-|---|---|---|---|
-| Survival | body state, allostasis | 1.49 | |
-| Freeway | MinAtar game | 1.50 | |
-| Bandit | changing rules, memory | 1.96 | |
-| Space Invaders | MinAtar game | 1.05 | |
-| Breakout | MinAtar game | 1.01 | |
-| Spirals | classification | 1.01 | |
-| CartPole | control | 1.00 (500 on every seed) | |
-| Acrobot | control | 0.99 | |
-| Market | stream of prices | 0.97 | |
-| Text (Shakespeare) | prediction, bits per character | 0.94 | |
-| Asterix | MinAtar game | 0.91 | |
-| Pendulum | continuous control | 0.84 | |
-| Pong | game | 0.82 | |
-| Seaquest | MinAtar game | 0.69 | below the floor |
-| Chess vs random | game | not scored | no learner beat random |
+| World | Kind | Share |
+|---|---|---|
+| Bandit | changing rules, memory | 1.96 |
+| Freeway | MinAtar game | 1.50 |
+| Survival | body state, allostasis | 1.49 |
+| Space Invaders | MinAtar game | 1.05 |
+| Breakout | MinAtar game | 1.01 |
+| Spirals | classification | 1.01 |
+| CartPole | control | 1.00 (500 on every seed) |
+| Acrobot | control | 0.99 |
+| Market | stream of prices | 0.97 |
+| Text (Shakespeare) | prediction, bits per character | 0.94 |
+| Asterix | MinAtar game | 0.91 |
+| Pendulum | continuous control | 0.84 |
+| Pong | game | 0.82 |
+| Seaquest | MinAtar game | 0.69, below the floor |
+| Chess vs random | game | not scored: no learner beat random |
 
 13 of 14 scored worlds pass; the mean share is 1.08 and the smallest is 0.69 (rows in `reports/stage4_b30cf1d.jsonl`).
 Seaquest scores a point or none in each of ten final games, so one point moves a seed's share by 0.19; on six
@@ -183,7 +205,28 @@ grid, and no differently on text and the chain world. It works, but little carri
   73% on three seeds) without being told where the balances fall. They needed 1,500-3,000 episodes, ten times the
   test budget, so they are not in the brain.
 
-## 6. Against the charter, honestly
+## 6. What this means
+
+**For Organismic AI.** Before BIB-3, OAI was a set of principles with no brain that demonstrated them:
+the lab's post-mortem of every earlier BIB generation (BIM-4, BIB-1, BIB-2, an earlier BIB-3
+prototype, BIB-4) found frozen cortices, output that never reached action, and demonstrations that
+depended on external networks, hand-made features or hidden backprop. BIB-3 is the first brain in which
+the four principles are each real and each necessary to the results: the striatum learns only in sleep,
+allostasis alone solves a reward-free world, every synapse learns locally, and the brain lives one
+continuous stream. That makes OAI a demonstrated paradigm rather than a proposal.
+
+**For bio-inspired, backprop-free learning.** Local learning rules (feedback alignment, weight mirrors and
+Kolen-Pollack learning, target propagation, predictive coding, forward-forward) are mostly evaluated on
+supervised image classification; local reinforcement learning (three-factor rules, eligibility
+propagation) mostly on single control tasks; whole-brain models (Spaun, active-inference agents, HTM) are
+often hand-wired or shown on small problems; and general agents with fixed settings across many domains
+(such as DreamerV3) rely on backprop. BIB-3 sits where these meet: a task-blind, backprop-free whole brain
+evaluated across many kinds of world against backprop specialists. We do not claim a first for the
+field; that judgement belongs to it. We offer the breadth, the head-to-head results, the depth sweep, the
+reward-free result and the trial log as evidence that local plasticity can carry a general brain much
+further than one task, and as a reference for others to reproduce and challenge.
+
+## 7. Against the charter, honestly
 
 | Charter requirement | Status |
 |---|---|
@@ -198,7 +241,7 @@ grid, and no differently on text and the chain world. It works, but little carri
 | Complex tasks, coherent text | Text prediction is near the GRU (0.94 share); coherence of generated text was not evaluated. |
 | One brain keeps old skills and learns as fast | Learns as fast; carry-over is small; keeping old skills was not measured cleanly. |
 
-## 7. Limitations
+## 8. Limitations
 
 - **Small budgets.** Most worlds run for 100,000 steps; families and sealed worlds for 30,000. The ledger result shows
   some abilities exist but need far more experience than this.
@@ -209,7 +252,7 @@ grid, and no differently on text and the chain world. It works, but little carri
 - **Speed.** A moment takes about 25-70 ms including sleep, far slower than the specialists.
 - **Sealed worlds are now seen.** They can no longer serve as a blind test; new reserve worlds are needed.
 
-## 8. What comes next
+## 9. What comes next
 
 1. New held-back worlds, written by someone who does not build the brain, kept sealed until the next checkpoint.
 2. Exact long-span memory that learns within a lifetime's budget: the phase-cell result shows the mechanism exists;

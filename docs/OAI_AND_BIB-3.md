@@ -33,7 +33,9 @@ principles are real and carry the results:
 
 For UnikAI Lab this is the breakthrough the OAI programme was aiming at: a single task-blind brain,
 built only from OAI's four principles, that learns games, control, continuous movement, a market,
-classification and language, and reaches the level of standard specialists across most of them. It
+classification and language. It reaches at least 80% of the best specialist's level in 13 of 14 scored
+worlds, scores higher than DQN in 9 of 13 and than PPO in 7 of 13, and with no reward at all, drives
+alone bring it to perfect play in an unseen world (`docs/BENCHMARK.md`). It
 turns OAI from a proposal into a demonstrated working paradigm.
 
 What it is not yet is the charter's end state. On held-back worlds it passed two of six at first
