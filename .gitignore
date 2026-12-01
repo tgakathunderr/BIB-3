@@ -5,3 +5,7 @@ reports/*_quick.*
 reports/*.journal.jsonl
 reports/*_log.txt
 reports/quick_log.txt
+papers/arxiv/*.aux
+papers/arxiv/*.log
+papers/arxiv/*.out
+papers/arxiv/*.blg

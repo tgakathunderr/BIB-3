@@ -114,6 +114,7 @@ first contact ([docs/EVALUATION.md](docs/EVALUATION.md)).
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The architecture as a specification, independent of this code |
 | [docs/BENCHMARK.md](docs/BENCHMARK.md) | **The full benchmark: BIB-3 against every rival in every world** |
 | [docs/EVALUATION.md](docs/EVALUATION.md) | How it is tested, the held-back worlds, and how to reproduce |
+| [papers/arxiv/main.pdf](papers/arxiv/main.pdf) | **The paper** (arXiv format; source in `papers/arxiv/`) |
 | [papers/BIB-3_one_brain_many_worlds.md](papers/BIB-3_one_brain_many_worlds.md) | The research note: results scored against the charter, including what is not yet met |
 | [docs/CHARTER.md](docs/CHARTER.md) | The BIB charter every design decision is checked against |
 
