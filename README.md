@@ -18,7 +18,8 @@ languages, at other scales, or in hardware.
 |---|---|
 | [docs/OAI_AND_BIB-3.md](docs/OAI_AND_BIB-3.md) | What OAI is, what BIB-3 shows for it, and where it sits among backprop-free, bio-inspired approaches |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The architecture as a specification, independent of this code |
-| [docs/EVALUATION.md](docs/EVALUATION.md) | How it is tested, and the results |
+| [docs/BENCHMARK.md](docs/BENCHMARK.md) | **The full benchmark: BIB-3 against every rival in every world** |
+| [docs/EVALUATION.md](docs/EVALUATION.md) | How it is tested, the held-back worlds, and how to reproduce |
 | [papers/BIB-3_one_brain_many_worlds.md](papers/BIB-3_one_brain_many_worlds.md) | The research note: results scored against the charter, including what is not yet met |
 | [docs/CHARTER.md](docs/CHARTER.md) | The BIB charter every design decision is checked against |
 
@@ -50,8 +51,9 @@ of the commands it last sent. Each is specified in [docs/ARCHITECTURE.md](docs/A
 
 On held-out seeds, against random play (0) and the best specialist in each world (1), the brain
 passes 13 of 14 scored worlds at 0.8 or above, with a mean share of 1.08. On six held-back worlds it
-had never seen, it passed two at first contact. The full picture, failures included, is in
-[docs/EVALUATION.md](docs/EVALUATION.md).
+had never seen, it passed two at first contact. Against DQN it scores higher in 9 of 13 worlds and ties
+in one; against PPO, higher in 7 of 13; on text it trails the GRU and transformer, and on Pendulum, SAC.
+Every agent's score in every world is in [docs/BENCHMARK.md](docs/BENCHMARK.md).
 
 ## Use the reference implementation
 

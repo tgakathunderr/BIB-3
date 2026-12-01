@@ -63,7 +63,7 @@ not scored because no learner, rival or brain, beat random moves within the budg
 duel 0.87, lattice 0.69, switchboard 0.58, lagged 0.09, ledger -0.03. Two of six pass. These worlds have
 now been opened and can no longer serve as a blind test.
 
-Full tables: `reports/stage4.md`. Discussion against the charter: `papers/BIB-3_one_brain_many_worlds.md`.
+Every rival's score in every world: `docs/BENCHMARK.md`. Full tables: `reports/stage4.md`. Discussion against the charter: `papers/BIB-3_one_brain_many_worlds.md`.
 
 ## 6. Reproduce
 
