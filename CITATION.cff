@@ -6,6 +6,7 @@ authors:
   - name: "UnikAI Lab"
 url: "https://www.unikai.in/oai"
 version: "0.1.0"
+license: Apache-2.0
 date-released: "2026-12-01"
 keywords:
   - organismic AI

@@ -1,0 +1,7 @@
+BIB-3
+Copyright 2026 UnikAI Lab
+
+This product includes software developed at UnikAI Lab (https://www.unikai.in).
+
+arena/data/tinyshakespeare.txt is the public-domain works of Shakespeare as
+distributed with Andrej Karpathy's char-rnn (https://github.com/karpathy/char-rnn).

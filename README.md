@@ -115,7 +115,8 @@ generates has not been evaluated; one brain learns many worlds in sequence, but 
 one to the next. Its scale is small next to modern machine learning, and it uses far more compute
 than the specialists it is compared with. These are the open problems, set out in the research note.
 
-## Citing
+## License and citing
 
-See `CITATION.cff`. The tiny Shakespeare text in `arena/data/` is the public-domain corpus
+BIB-3 is released under the Apache License 2.0 (`LICENSE`, `NOTICE`). If you use it or build on
+the architecture, please cite it as in `CITATION.cff`. The tiny Shakespeare text in `arena/data/` is the public-domain corpus
 distributed with Andrej Karpathy's char-rnn.
