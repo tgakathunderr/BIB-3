@@ -1,5 +1,8 @@
 """Sealed worlds: a held-back test. Builders of the brain must not read this file.
 
+These six were opened once, at the Stage 4 checkpoint, and are no longer blind; a fresh set,
+written by someone who does not build the brain, should replace them for the next checkpoint.
+
 Same contract as generated.py: every world draws sizes and rules from its seed,
 knows the score of random and of best play, and shares its rule across splits.
 """

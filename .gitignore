@@ -3,3 +3,5 @@ __pycache__/
 reports/*_quick.*
 .pytest_tmp/
 reports/*.journal.jsonl
+reports/*_log.txt
+reports/quick_log.txt

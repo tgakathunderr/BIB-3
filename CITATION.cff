@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use BIB-3 or build on its architecture, please cite it as below."
+title: "BIB-3: a brain architecture for Organismic AI, learning by local plasticity without backpropagation"
+type: software
+authors:
+  - name: "UnikAI Lab"
+url: "https://www.unikai.in/oai"
+version: "0.1.0"
+date-released: "2026-12-01"
+keywords:
+  - organismic AI
+  - backpropagation-free learning
+  - local plasticity
+  - bio-inspired architecture
+  - continual learning
+  - sleep consolidation

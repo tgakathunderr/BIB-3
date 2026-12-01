@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "bib3"
 version = "0.1.0"
-description = "BIB-3: one task-blind brain that learns by local plasticity, and the Arena that tests it"
+description = "BIB-3: a brain architecture for Organismic AI that learns by local plasticity, without backpropagation (reference implementation and test arena)"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = ["numpy>=2.0"]  # the brain itself needs nothing else

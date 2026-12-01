@@ -75,7 +75,7 @@ Seeds 500-504 played no part in any design decision. Whole brain only, from `run
 ## What changed during Phase 1, and why
 
 - **Run 1** (`phase1_run1.*`) had a bug: `_sparse` silenced every input connection when a world had 4 or fewer nerves, so spirals and CartPole began with an empty input layer by accident, and the frozen-cortex lesion was blind on both.
-- **Run 2** (`phase1_run2_sparse_birth_log.txt`, stopped early) fixed that with one live input per neuron. Spirals fell to about 0.30.
+- **Run 2** (stopped early; its log was not kept) fixed that with one live input per neuron. Spirals fell to about 0.30.
 - **Run 3** (`phase1_run3_empty_birth.*`) made an empty input layer the deliberate birth in every world, chosen after a test on seeds 100-103. The frozen-cortex lesion keeps random wiring so that it can still see. 15 of 17 gates passed; CartPole failed at 467.4 from one late collapse. Untouched seeds: `phase1_run3_fresh_seeds.jsonl`.
 - **Final brain** adds a critical period: cortical plasticity follows `1 / (1 + ticks / 20000)` and the final synapses stay fully plastic. Only the whole brain was rerun, because neither lesion's results can change: the no-dopamine brain never learns and the frozen brain's only live layer does not settle.
 

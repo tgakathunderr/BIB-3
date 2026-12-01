@@ -19,7 +19,7 @@ charter's own tests still leave unanswered.
 
 ## 1. What we set out to build
 
-The BIB charter (`BIB_CHARTER.md`) is the yardstick for everything below. It asks for:
+The BIB charter (`docs/CHARTER.md`) is the yardstick for everything below. It asks for:
 
 - **One task-blind brain.** It is never told the task; every domain arrives as anonymous numbers through one
   socket, `brain.plug()`, with no task logic inside or around it.
