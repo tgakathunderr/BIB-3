@@ -12,7 +12,8 @@ out: five MinAtar games, Pong, CartPole, Acrobot, continuous Pendulum control, a
 state, a bandit, a two-spirals classification, a market, chess against random moves, and Shakespeare text.
 On three held-out seeds per world it reaches at least 80% of the way from random play to the best of several
 standard specialists (DQN, PPO, SAC, GRU, transformer, nearest-neighbour memory) in 13 of 14 scored worlds,
-with a mean share of 1.08. It was then plugged, once, into six worlds held back from development; it passed two,
+with a mean share of 1.08; head to head it scores higher than DQN in 9 of 13 worlds (tied in one) and
+higher than PPO in 7 of 13, and trails the GRU and transformer on text and SAC on continuous control. It was then plugged, once, into six worlds held back from development; it passed two,
 including a body with no reward at all (perfect play from allostasis alone), and failed four, three of which
 need memory that holds an exact quantity for a long time. We report what holds, what does not, and what the
 charter's own tests still leave unanswered.
@@ -78,6 +79,30 @@ random moves within the budget.
 ## 4. Results
 
 ### 4.1 Fifteen worlds, three held-out seeds
+
+Mean final score on held-out episodes over seeds 0-2, every agent with the same environment steps
+(text in bits per character, lower is better; **bold** is the best agent):
+
+| World | BIB-3 (no backprop) | DQN | PPO | SAC | GRU | Transformer | kNN memory | Lookup | Random |
+|---|---|---|---|---|---|---|---|---|---|
+| Acrobot | -87.4 | -114.6 | **-85.2** | | | | -268.8 | -499.2 | -499.3 |
+| Asterix | 0.70 | 0.63 | **0.73** | | | | | | 0.37 |
+| Bandit | **0.689** | 0.521 | 0.473 | | | | 0.444 | 0.350 | 0.345 |
+| Breakout | **6.33** | 6.30 | 4.97 | | | | | | 0.33 |
+| CartPole | **500** | **500** | 476.5 | | | | 309.8 | 205.3 | 23.2 |
+| Freeway | **27.2** | 18.2 | 18.3 | | | | | | 0.5 |
+| Market | 54.9 | 54.4 | **57.0** | | | | | | -12.0 |
+| Pendulum | -339.2 | | | **-151.3** | | | | | -1291.2 |
+| Pong | 8.80 | **10.96** | 9.28 | | | | 0.00 | 0.20 | -0.87 |
+| Seaquest | 0.50 | **0.67** | **0.67** | | | | | | 0.13 |
+| Space Invaders | **25.1** | 24.1 | 10.5 | | | | | | 3.6 |
+| Spirals | **0.999** | 0.987 | 0.305 | | | | 0.988 | 0.865 | 0.017 |
+| Survival | **214.9** | 161.9 | 49.3 | | | | 54.0 | 57.6 | 53.9 |
+| Text (bits/char, lower is better) | 2.682 | | | | **2.487** | 2.603 | | 2.830 | 6.022 |
+| Chess vs random moves | -5.66 | -5.45 | -5.28 | | | | | | **-4.42** |
+
+Against DQN the brain is higher in 9 of 13 worlds and tied in CartPole; against PPO, higher in 7 of 13;
+it trails the GRU and transformer on text and SAC on Pendulum. As shares of the best specialist:
 
 | World | Kind | Share | |
 |---|---|---|---|

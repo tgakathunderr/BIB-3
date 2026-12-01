@@ -14,6 +14,48 @@ BIB-3 is an architecture, not a codebase. This repository is its reference imple
 with NumPy, and the place its measurements were taken. The architecture can be built again in other
 languages, at other scales, or in hardware.
 
+## Benchmark: one brain against the specialists
+
+One BIB-3 brain (one configuration, no task logic, no backprop) against standard specialists, each
+trained afresh on each world with its usual recipe and the same environment steps. Mean final score on
+held-out episodes over seeds 0-2; higher is better except text (bits per character). **Bold** is the best
+agent in each world.
+
+| World | BIB-3 (no backprop) | DQN | PPO | SAC | GRU | Transformer | kNN memory | Lookup | Random |
+|---|---|---|---|---|---|---|---|---|---|
+| Acrobot | -87.4 | -114.6 | **-85.2** | | | | -268.8 | -499.2 | -499.3 |
+| Asterix | 0.70 | 0.63 | **0.73** | | | | | | 0.37 |
+| Bandit | **0.689** | 0.521 | 0.473 | | | | 0.444 | 0.350 | 0.345 |
+| Breakout | **6.33** | 6.30 | 4.97 | | | | | | 0.33 |
+| CartPole | **500** | **500** | 476.5 | | | | 309.8 | 205.3 | 23.2 |
+| Freeway | **27.2** | 18.2 | 18.3 | | | | | | 0.5 |
+| Market | 54.9 | 54.4 | **57.0** | | | | | | -12.0 |
+| Pendulum | -339.2 | | | **-151.3** | | | | | -1291.2 |
+| Pong | 8.80 | **10.96** | 9.28 | | | | 0.00 | 0.20 | -0.87 |
+| Seaquest | 0.50 | **0.67** | **0.67** | | | | | | 0.13 |
+| Space Invaders | **25.1** | 24.1 | 10.5 | | | | | | 3.6 |
+| Spirals | **0.999** | 0.987 | 0.305 | | | | 0.988 | 0.865 | 0.017 |
+| Survival | **214.9** | 161.9 | 49.3 | | | | 54.0 | 57.6 | 53.9 |
+| Text (bits/char, lower is better) | 2.682 | | | | **2.487** | 2.603 | | 2.830 | 6.022 |
+| Chess vs random moves | -5.66 | -5.45 | -5.28 | | | | | | **-4.42** |
+
+- BIB-3 is the only agent that ran on every world; each rival is a specialist for one kind.
+- **Against DQN:** higher in 9 of 13 worlds and tied in CartPole.
+- **Against PPO:** higher in 7 of 13.
+- **Behind:** the GRU and transformer on text, and SAC on Pendulum.
+- **Share of the best specialist** (random play 0, best rival 1): at least 0.8 in 13 of 14 scored worlds, with a mean of 1.08. The lowest is Seaquest at 0.69, where development seeds with more final games give about 1.19.
+- **Chess:** every learner here, rivals included, played worse than random moves.
+
+All agents get the same data, not the same compute: BIB-3 is about 15 times slower per step. The rivals
+run standard CleanRL-style recipes, not tuned per world. Details, caveats and raw runs:
+[docs/BENCHMARK.md](docs/BENCHMARK.md).
+
+**Held-back worlds**, never seen during development and opened once: regulate 1.00 (a body with no
+reward at all), duel 0.87, lattice 0.69, switchboard 0.58, lagged 0.09, ledger -0.03. Two of six passed at
+first contact ([docs/EVALUATION.md](docs/EVALUATION.md)).
+
+## Documentation
+
 | Read | For |
 |---|---|
 | [docs/OAI_AND_BIB-3.md](docs/OAI_AND_BIB-3.md) | What OAI is, what BIB-3 shows for it, and where it sits among backprop-free, bio-inspired approaches |
@@ -46,14 +88,6 @@ of every sense; an actor and critic driven by dopamine; a one-shot hippocampus; 
 the worth of actions in sleep; a cerebellum that learns a forward model, used by imagination to plan;
 a rule that weighs each advising voice by how well dopamine has borne it out; drives; and a felt sense
 of the commands it last sent. Each is specified in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
-## Results at a glance
-
-On held-out seeds, against random play (0) and the best specialist in each world (1), the brain
-passes 13 of 14 scored worlds at 0.8 or above, with a mean share of 1.08. On six held-back worlds it
-had never seen, it passed two at first contact. Against DQN it scores higher in 9 of 13 worlds and ties
-in one; against PPO, higher in 7 of 13; on text it trails the GRU and transformer, and on Pendulum, SAC.
-Every agent's score in every world is in [docs/BENCHMARK.md](docs/BENCHMARK.md).
 
 ## Use the reference implementation
 

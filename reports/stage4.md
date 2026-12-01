@@ -18,6 +18,8 @@ not learning, as DQN does. `python -m arena.benchmark report` makes the table fr
 
 ## Latest: brain `b30cf1d` (the body feels its last commands)
 
+Every agent's score in every world, side by side: `docs/BENCHMARK.md` (also at the top of the README).
+
 After the sealed worlds showed that nothing in the brain held a push still on its way, the
 body was made to feel exactly the last four commands it sent, as a sense (the striatum
 excepted, see `reports/phase4_notes.md`). The whole benchmark was run again, seeds 0-2,
