@@ -22,8 +22,8 @@ With TeX Live or MiKTeX: `pdflatex main`, `bibtex main`, then `pdflatex main` tw
 
 ## Before submitting
 
-- **References.** Every entry in `refs.bib` was written from memory of the published works. Check each
-  one against its source (titles, venues, years, page numbers) before submission.
+- **References.** Every entry in `refs.bib` was checked on 2 December 2026 against Crossref, the
+  publishers' pages, PMLR, JMLR, NeurIPS, ICLR and arXiv; journal entries carry their DOIs.
 - **Category.** Suggested primary: `cs.NE` (Neural and Evolutionary Computing); cross-list `cs.LG` and
   `q-bio.NC`.
 - **Upload** `main.tex`, `refs.bib` and `main.bbl` together.
