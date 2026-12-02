@@ -3,7 +3,9 @@ message: "If you use BIB-3 or build on its architecture, please cite it as below
 title: "BIB-3: a brain architecture for Organismic AI, learning by local plasticity without backpropagation"
 type: software
 authors:
-  - name: "UnikAI Lab"
+  - given-names: "Vihaan"
+    family-names: "Agrawal"
+    affiliation: "UnikAI Lab"
 url: "https://www.unikai.in/oai"
 version: "0.1.0"
 license: Apache-2.0

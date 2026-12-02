@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
-authors = [{ name = "UnikAI Lab" }]
+authors = [{ name = "Vihaan Agrawal" }, { name = "UnikAI Lab" }]
 dependencies = ["numpy>=2.0"]  # the brain itself needs nothing else
 
 [project.optional-dependencies]

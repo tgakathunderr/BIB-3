@@ -1,6 +1,7 @@
 # arXiv paper
 
 *One Brain, Many Worlds: BIB-3, a Backpropagation-Free Brain Architecture for Organismic AI.*
+Vihaan Agrawal, UnikAI Lab.
 
 | File | What it is |
 |---|---|
@@ -21,8 +22,6 @@ With TeX Live or MiKTeX: `pdflatex main`, `bibtex main`, then `pdflatex main` tw
 
 ## Before submitting
 
-- **Author.** arXiv requires at least one named person as author; the `\author` line now reads
-  "UnikAI Lab". Add the authors' names and affiliation.
 - **References.** Every entry in `refs.bib` was written from memory of the published works. Check each
   one against its source (titles, venues, years, page numbers) before submission.
 - **Category.** Suggested primary: `cs.NE` (Neural and Evolutionary Computing); cross-list `cs.LG` and
