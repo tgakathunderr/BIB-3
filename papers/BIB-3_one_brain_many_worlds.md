@@ -1,13 +1,13 @@
 # One Brain, Many Worlds: BIB-3, a General Learning Architecture Without Backpropagation
 
-*UnikAI Lab research note. Brain at commit `b30cf1d`. 1 December 2026.*
+*UnikAI Lab research note. Model: BIB-3 Base, reference implementation at commit `b30cf1d`. 1 December 2026; architecture section revised 11 December 2026.*
 
 ## Abstract
 
 BIB-3 is a single, task-blind brain architecture built under the four principles of Organismic AI (OAI):
 closed-loop allostasis, continuous time, local online plasticity and sleep consolidation. Nothing in the
-brain computes backpropagation's gradients; a test fails the build if anything does. The same code, with the
-same settings, is plugged into fifteen worlds through one socket that passes anonymous numbers in and actions
+brain computes backpropagation's gradients; a test fails the build if anything does. BIB-3 is defined by its
+equations, separately from any model of it. Its first model, BIB-3 Base, with one set of settings, is plugged into fifteen worlds through one socket that passes anonymous numbers in and actions
 out: five MinAtar games, Pong, CartPole, Acrobot, continuous Pendulum control, a survival world with body
 state, a bandit, a two-spirals classification, a market, chess against random moves, and Shakespeare text.
 On three held-out seeds per world it reaches at least 80% of the way from random play to the best of several
@@ -60,27 +60,52 @@ leaderboard.
 
 ## 2. The architecture
 
-Every part learns from local signals only: what its own neurons did, what reached them, and a broadcast
-neuromodulator.
+BIB-3 is an architecture in the sense that the Transformer or the ResNet is one: a set of components,
+each defined by its equations, and a way of joining them. Anyone may implement it in their own way, at
+another size or in hardware, and the result is still a BIB-3. We separate three levels: the
+**architecture** (defined in full, with every equation and the order of operations, in
+`docs/ARCHITECTURE.md`); a **model**, which is the architecture given a body, a choice of components and
+hyperparameter values; and an **implementation**, which is code or hardware that runs a model. Every
+result in this note is for the model **BIB-3 Base** on the Python reference implementation.
 
-| Part | Role |
+**One learning block.** Every pathway is a *local-credit cortex*: a residual stream of normalised rate
+neurons, `h_l = h_{l-1} + L^(-1/2) φ(W_l h_{l-1} + b_l)`. Error descends through feedback weights `B`
+that are separate from the forward weights, `u_{l-1} = u_l + B_l e_l`, and each synapse's credit is its
+post-synaptic error times its pre-synaptic rate, `T = e hᵀ`. Feedback learns locally: it changes as its
+forward partner does, and a burst of noise moves it towards how its own two neurons fire together (after
+Akrout et al. 2019). There is no weight transport.
+
+**Joined by dopamine, memory, standing and sleep.**
+
+| Component | Definition |
 |---|---|
-| Predictive cortex | A deep residual stream. Errors travel down separate feedback synapses that learn to mirror the forward ones, so there is no weight transport. |
-| Gain control | Each neuron scales what teaches it by how loud that has lately been, so one learning rate serves every world. The synapse keeps nothing but its weight; this is not an optimiser. |
-| Basal ganglia | Actor and critic; dopamine gates eligibility traces. |
-| Striatum | The worth of each action, learned only in sleep by reliving batches of remembered moments, judged by the self that fell asleep. Its synapses learn at two speeds and waking life hears the settled ones. |
-| Standing | A voice that advises action is heard only as far as dopamine has borne out its promises. |
-| Hippocampus | One-shot memory recalled by similarity. |
-| Working memory | Neurons with many time constants hold the recent past. |
-| Felt commands | The body feels exactly the last four commands it sent, as a sense, because a push may land ticks after it is sent. The striatum is deaf to them. |
-| Cerebellum and imagination | A forward model learned from experience, used to plan a few choices ahead, or whole courses of movement when the body moves continuously. |
-| Forecast | Predicts every sense: symbols as odds, real values as values. |
-| Drives | Allostasis: where a body marks some senses as its own state, the distance from each setpoint is a drive, and relief is felt whether or not the world pays. |
-| Sleep | Every few thousand moments the brain sleeps on its own and relives remembered moments with today's judgement. |
+| Felt | `f = r/σ_R + drive relief + c·z/(1+t/τ)`: scaled reward, allostatic drives, and curiosity from the forecast's surprise z |
+| Dopamine | `δ = f + γV(next) − V(now)`; traces `E ← γλE + T`; bounded step `η = 1/max(κ·max(|δ|,1)·‖E‖₁, 1)`; `ΔW ∝ η δ E` |
+| Working memory | a fixed recurrent pool with time constants from the present to about fifty ticks, never cleared |
+| Hippocampus | one-shot key–value memory recalled by similarity, `w = softmax(β(μ − max μ))`; lessons are `δ ×` the credit of the action taken |
+| Forecast | a cortex that predicts the next senses; its surprise drives curiosity |
+| Standing | a voice not made of dopamine is heard by its skill, `clip(⟨pδ⟩/⟨p²⟩, 0, 1)`, how far dopamine bore out its promises |
+| Intention | `y = actor + h·habit + σ·skill_Q·(Q − mean Q) + ψ·skill_I·trust·lean` |
+| Striatum | the worth Q of each action, learned only in sleep towards `f + γ Q_judge(x′, argmax Q(x′))`, with a judge frozen for the night and two-speed synapses |
+| Cerebellum, imagination | a forward model taught by what really happens, used to look a few actions ahead |
+| Felt commands | the last k = 4 commands sent, sensed, because a push may land later; the striatum does not hear them |
+| Sleep | at the first pause after 2,000 waking moments: dreams relive memories with today's critic, then the striatum's night |
+
+**What makes a system BIB-3.** As with other architectures, a system is named for its defining mechanisms,
+not every detail of its first model: local credit through separate learned feedback; dopamine turning
+eligibility traces into learning; one-shot memory; standing for every voice not made of dopamine; and
+sleep that relives memories. It keeps no optimiser statistics in any synapse, uses no pretrained weights,
+holds no knowledge of any world, and learns throughout its life. Everything else (sizes, the neuron model,
+the exact feedback rule, the bounded step, curiosity and drives, the striatum, imagination) is a model
+choice.
+
+**BIB-3 Base:** cortex 2 × 128; working memory 256; γ 0.99, λ 0.8; caution 3 (actor) and 2 (critic);
+curiosity 0.03; habit 3; sleep after 2,000 waking moments, 1,000 dreams; striatum say 10; imagination say
+10. One configuration serves every world.
 
 **How each OAI principle is met.**
 *Allostasis*: drives are felt from body state; dopamine is the gap between what was felt and what was expected.
-*Continuous time*: life is one stream of `tick`s, and nothing announces an episode; a pause only says that what
+*Continuous time*: life is one stream of moments, and nothing announces an episode; a pause only says that what
 comes next does not follow. *Local plasticity*: every change is pre times post times a neuromodulator, through
 the whole life, and `tests/test_oai.py` with `arena/guardrails.py` keeps backprop, optimisers and task names out
 of `bib3/`. *Sleep*: dreams relive moments, and the striatum learns only then.

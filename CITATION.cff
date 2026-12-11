@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-message: "If you use BIB-3 or build on its architecture, please cite it as below."
+message: "If you implement the BIB-3 architecture, build a model on it, or use this reference implementation, please cite it as below."
 title: "BIB-3: a brain architecture for Organismic AI, learning by local plasticity without backpropagation"
 type: software
 authors:
@@ -7,6 +7,8 @@ authors:
     family-names: "Agrawal"
     affiliation: "UnikAI Lab"
 url: "https://www.unikai.in/oai"
+repository-code: "https://github.com/tgakathunderr/BIB-3"
+abstract: "BIB-3 is a brain architecture defined by its equations (docs/ARCHITECTURE.md): a residual cortex whose errors travel through separate, locally learned feedback, joined by dopamine, one-shot memory, standing and sleep. This repository is its reference implementation; BIB-3 Base is the model measured in the paper."
 version: "0.1.0"
 license: Apache-2.0
 date-released: "2026-12-01"

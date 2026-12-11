@@ -36,7 +36,8 @@ build if this is violated. It combines a deep predictive cortex whose errors tra
 feedback synapses, per-neuron gain control in place of an optimiser, a three-factor actor-critic, a
 one-shot hippocampus, a striatum that learns the worth of actions only in sleep, a learned forward
 model used for planning, and a rule that weighs each advising pathway by how well dopamine has borne
-out its promises. Evaluated on held-out seeds in fifteen worlds (games, continuous control, a market,
+out its promises. We define the architecture by its equations, separately from any model of it. Its
+first model, BIB-3 Base, was evaluated on held-out seeds in fifteen worlds (games, continuous control, a market,
 classification, a survival world and text) against standard backpropagation-trained specialists given
 the same environment steps, BIB-3 reaches at least 80\% of the best specialist's level in 13 of 14
 scored worlds (mean share 1.08), scores higher than DQN in 9 of 13 worlds and higher than PPO in 7 of 13,
@@ -133,95 +134,212 @@ backpropagation, for example DreamerV3 \citep{hafner2025mastering}. BIB-3 asks h
 generality can go without it.
 
 \section{The BIB-3 architecture}
+\label{sec:arch}
 
-BIB-3 is specified independently of any implementation; the Python reference implementation used here
-is one instance. A body is described by its nerves (number and kind of input channels, and optionally how
-many trailing channels report the body's own state) and muscles (a discrete choice among $n$, or a
-continuous vector in $[-1,1]^n$). The brain's entire interface is
-\[
-  \texttt{tick}(\text{senses}, \text{reward}, \text{learn}, \text{pause}, \text{final}) \rightarrow \text{action}.
-\]
+BIB-3 is an architecture in the sense that the Transformer \citep{vaswani2017attention} or the ResNet
+\citep{he2016deep} is one: a set of components, each defined by its equations, and a way of joining
+them. Anyone may implement it in their own way, at another size or in hardware, and the result is still
+a BIB-3. We separate three levels. The \emph{architecture} is defined in this section. A \emph{model} is
+the architecture given a body, a choice of components and values for its hyperparameters
+(Section~\ref{sec:models}); every result in this paper is for the model \textbf{BIB-3 Base}. An
+\emph{implementation} is code or hardware that runs a model; ours is the Python reference
+implementation.
 
-\subsection{Learning substrate}
+\paragraph{The socket.} At each moment the brain receives a vector of senses, a reward (possibly none)
+and two flags, \emph{pause} (what comes next does not follow from this moment) and \emph{learn}, and it
+returns one action. Senses are declared only by size and kind (real or categorical), and by which
+trailing channels, if any, report the body's own state. Actions are declared only by count and kind (a
+choice among $n$, or a vector in $[-1,1]^n$). Episodes are never announced.
 
-\paragraph{Predictive cortex.} Each pathway is a deep residual stream of rate neurons with a leaky
-rectifier and per-layer normalisation. Errors travel downwards through a separate set of feedback
-weights $B$, never through the forward weights $W$. The eligibility of a synapse is
-$e_{ij} = \delta_i \, r_j$, the post-synaptic error times the pre-synaptic rate. Feedback weights start
-random and learn locally in two ways \citep{akrout2019deep}: each changes by the same amount as its forward
-partner, since both see the same two neurons, and in a brief burst of noise each tick it learns from the
-correlation of its own two neurons (a weight mirror), at a rate inversely proportional to layer width.
-Feedback thus comes to resemble the forward weights without either reading the other.
+A BIB-3 brain is built from one learning block, the local-credit cortex (\S\ref{sec:cortex}). Several
+pathways are made of it, and they are joined by dopamine (\S\ref{sec:dopamine}), memory
+(\S\ref{sec:memory}), standing (\S\ref{sec:standing}) and sleep (\S\ref{sec:sleep}).
 
-\paragraph{Gain control.} Each neuron keeps a running estimate of the usual size of its teaching signal
-and of each of its inputs' firing, and divides by it, saturating at ten times the usual size. One learning
-rate then serves every world. The estimate is held per neuron; a synapse stores only its weight. It is not
-an optimiser and keeps no per-synapse moments.
+\subsection{The local-credit cortex}
+\label{sec:cortex}
 
-\subsection{Components}
+Every pathway (actor, critic, forecast, striatum, cerebellum) is an instance of this block. With input
+$x$, an optional side input $m$ (working memory) that reaches only the output layer, $L$ hidden layers of
+width $d$, and $\phi$ a normalisation across the layer followed by a leaky threshold,
+\begin{align}
+  h_0 &= x, \qquad h_1 = \phi(W_1 h_0 + b_1), \qquad
+  h_l = h_{l-1} + L^{-1/2}\,\phi(W_l h_{l-1} + b_l) \quad (l = 2,\dots,L), \nonumber\\
+  y &= W_o [h_L; m] + b_o, \qquad
+  \phi(a) = \mathrm{LeakyReLU}_{0.01}\!\left(\frac{a - \bar a}{\sqrt{\operatorname{var}(a) + \epsilon}}\right).
+  \label{eq:forward}
+\end{align}
 
-\paragraph{Working memory.} A fixed recurrent pool whose time constants range from the present to about
-fifty ticks; it needs no learning and is never cleared.
+\paragraph{Credit without backpropagation.} Given a signal $s$ at the output (the direction in which the
+output should move), error descends through feedback weights $B_l$ that are \emph{separate} from the
+forward weights $W_l$:
+\begin{equation}
+  u_L = B_o s, \qquad e_l = J_l^{\top}(g_l u_l), \qquad u_{l-1} = u_l + B_l e_l, \qquad
+  T_l = e_l\, h_{l-1}^{\top},
+  \label{eq:credit}
+\end{equation}
+where $J_l$ is the Jacobian of $\phi$ at layer $l$ (it needs only that layer's own activity),
+$g_l = L^{-1/2}$ for $l \ge 2$ and $g_1 = 1$. The tag $T_l$ of each synapse is its post-synaptic error
+times its pre-synaptic rate. Feedback weights start random and learn by two local rules
+\citep{akrout2019deep}: each changes as its forward partner does, and every $n=16$ moments a burst of
+noise $\xi$ moves it towards how its own two neurons fire together,
+\begin{equation}
+  \Delta B_l = (\Delta W_{l+1})^{\top}, \qquad
+  B_l \leftarrow (1-q)\,B_l + \tfrac{q}{n}\,\xi^{\top}(W_{l+1}\xi),
+  \label{eq:feedback}
+\end{equation}
+with a share $q$ that shrinks with the width $d$ of the layer below. Feedback thus comes to agree with
+$W^{\top}$ without either reading the other.
 
-\paragraph{Forecast.} A cortex that predicts the next sensed vector from a short window of inputs and
-working memory (symbols as probabilities, real values as values). Its error also measures novelty.
+\paragraph{Gain control.} Pathways that learn from batches divide each neuron's teaching signal and each
+input $z$ by its own running scale, $\hat z = \operatorname{clip}(z/\sqrt{\hat P}, -10, 10)$ with
+$P \leftarrow P + 0.001\,(z^2 - P)$. The scale is kept per neuron; a synapse stores only its weight, so
+this is not an optimiser. Online pathways are held steady by the bounded step instead.
 
-\paragraph{Basal ganglia.} An actor and a critic trained by a three-factor rule. Dopamine is the
-temporal-difference error
-\[
-  \delta_t = f_t + \gamma V(s_{t+1}) - V(s_t),
-\]
-where the felt signal $f_t$ is the world's reward scaled by the running spread of returns, plus the
-drives' relief, plus a curiosity bonus from novelty that fades with age. Eligibility traces fade with
-time; steps are bounded so one surprise cannot overshoot its target \citep{elsayed2024streaming}. The actor
-leaks toward indifference on the chosen action while dopamine fires, keeping preferences self-limiting.
+\subsection{Learning from dopamine}
+\label{sec:dopamine}
 
-\paragraph{Hippocampus.} One-shot memory after modern Hopfield networks \citep{ramsauer2021hopfield}: each
-moment is written in one Hebbian step as a key and value, recalled by similarity under competition, in a
-recent and a lasting span. Recalled lessons advise action as a habit, and whole moments are kept for
-replay.
+What is felt combines the world's reward, scaled by the running spread $\sigma_R$ of returns, the
+drives' relief, and curiosity from the forecast's surprise $z_t$ (a z-score of its miss, clipped to
+$\pm 3$) that fades with age:
+\begin{equation}
+  f_t = r_t/\sigma_R + 10\,(D_{t-1} - D_t) + c\, z_t/(1 + t/\tau), \qquad
+  D = \textstyle\sum_i \big(1 - \operatorname{clip}(v_i, 0, 1)\big)^2,
+  \label{eq:felt}
+\end{equation}
+where $v$ are the channels the body marks as its own state. The critic $V$ and actor $y$ are cortices
+reading $[x; m]$. Dopamine is the temporal-difference error \citep{schultz1997neural}, which turns
+eligibility traces into change under a bounded step \citep{elsayed2024streaming}:
+\begin{align}
+  \delta_t &= f_t + \gamma V(x_t) - V(x_{t-1}), \qquad E \leftarrow \gamma\lambda E + T, \nonumber\\
+  \eta &= 1\big/\max\!\big(\kappa \max(|\delta|, 1)\, \lVert E\rVert_1,\ 1\big), \qquad
+  \Delta W = \frac{\eta}{1 + t/\tau}\,\big(\delta E + c_{\text{leak}} T\big).
+  \label{eq:dopamine}
+\end{align}
+The critic's output signal is $s = 1$; the actor's is $s = \mathrm{onehot}(a) - \pi(y)$ with
+$\pi = \mathrm{softmax}$. The leak $c_{\text{leak}} = -\ell \min(|\delta|, 1)\, y_a$ draws the action just
+taken back towards indifference while dopamine fires. The final layer does not settle with age.
 
-\paragraph{Striatum.} A cortex with one output per action estimating its worth
-\citep{samejima2005representation}. It learns only in sleep, from batches of remembered moments, toward
-\[
-  y = f + \gamma\,(1-\text{end})\; Q_{\text{judge}}\!\big(s', \arg\max_a Q(s', a)\big),
-\]
-where the judge is a frozen copy taken when sleep began and the best next action is chosen by the
-current synapses. Synapses learn at two speeds \citep{benna2016computational}: quick ones each batch,
-settled ones slowly following; waking life hears only the settled ones.
+\subsection{Memory}
+\label{sec:memory}
 
-\paragraph{Cerebellum and imagination.} A forward model predicts how the senses will change under an
-action, and what reward and ending follow; its teacher is what really happens. Imagination uses it to
-look a few choices ahead (discrete actions) or to rehearse whole courses of movement in parallel
-(continuous actions), and only leans on what the cortex already wants.
+\paragraph{Working memory.} A fixed recurrent pool, never trained and never cleared:
+$s_t = \rho \odot s_{t-1} + (1-\rho) \odot \tanh(U x_t + R s_{t-1})$, with time constants $\rho_i$ spread
+from 0 to $\rho_{\max}$.
 
-\paragraph{Standing.} Every advising voice other than the actor is heard only as far as dopamine has borne
-out its promises. Before each action, a voice has promised an advantage $p_t$ for the action taken;
-dopamine $\delta_t$ follows. Its skill is
-\[
-  \sigma = \operatorname{clip}\!\left(\frac{\langle p\,\delta\rangle}{\langle p^2\rangle}, 0, 1\right),
-\]
-with slow running averages. The striatum contributes $\text{say} \cdot \sigma \cdot (Q - \bar Q)$ to the
-choice, and imagination its lean scaled by its own skill and the forward model's trust. This follows the
-idea that the brain arbitrates between controllers by their reliability \citep{daw2005uncertainty}.
+\paragraph{Hippocampus.} One-shot memory after modern Hopfield networks \citep{ramsauer2021hopfield}. A
+cue $c$ is keyed by a fixed random projection, $k = Pc/\lVert Pc\rVert$, and written in one step. Recall
+lets the $R$ closest keys compete:
+\begin{equation}
+  w = \operatorname{softmax}\big(\beta(\mu - \max\mu)\big), \qquad \hat v = \textstyle\sum_i w_i v_i,
+  \qquad \text{familiarity} = e^{-f(1 - \max\mu)}, \qquad \mu_i = k_i^{\top}k.
+  \label{eq:recall}
+\end{equation}
+The forecast's stores hold what came next after each recent span of senses. The lessons store holds
+what dopamine taught at each moment, $v_t = \delta_t\, s^{\text{actor}}_t$, and speaks to action as a
+\emph{habit}, $\hat v$ scaled by familiarity and by how far the recalled lessons agree. It also keeps
+each whole moment for sleep.
 
-\paragraph{Felt commands.} The body senses exactly its last $k=4$ commands, ahead of the world's senses,
-cleared at each pause, because a push may land ticks after it is sent. The striatum does not hear them:
-the worth of an action depends on where the body is, not on what it just did.
+\paragraph{Forecast.} A cortex that predicts the next senses from a short window of recent senses,
+working memory and its own recall; the next input is its teacher. Its miss is the surprise in
+(\ref{eq:felt}).
 
-\paragraph{Drives.} Where a body marks channels as its own state, drive is the squared distance from each
-setpoint, and a fall in drive is felt as reward whether or not the world pays.
+\subsection{Standing: who gets heard}
+\label{sec:standing}
 
-\paragraph{Sleep.} At the next pause after 2{,}000 waking ticks (or anywhere after twice that), the brain
-sleeps: remembered moments are relived through the actor and critic with today's judgement
-\citep{foster2006reverse}, and the striatum runs its night. Remembered senses are stored raw and adapted
-to the senses' current scale when relived.
+Several voices advise action. A voice whose advice is not itself made of dopamine is heard only as far as
+dopamine has borne it out, following the idea that the brain arbitrates between controllers by their
+reliability \citep{daw2005uncertainty}. When the body takes action $a$, voice $j$ has promised
+$p_j = A_j^{\top}(\mathrm{onehot}(a) - \pi(y))$; with slow running averages,
+\begin{equation}
+  \text{skill}_j = \operatorname{clip}\!\left(\frac{\langle p_j\,\delta\rangle}{\langle p_j^2\rangle}, 0, 1\right),
+  \qquad
+  y = \text{actor}(x, m) + h\,\text{habit}(x) + \sigma\,\text{skill}_Q\,(Q - \bar Q)
+      + \psi\,\text{skill}_I\,\text{trust}\cdot\text{lean}(x).
+  \label{eq:standing}
+\end{equation}
+Habit needs no standing, since its lessons are dopamine already; the striatum's worth $Q$ and
+imagination's lean must earn theirs. A voice that promises at random is not heard. While learning, the
+action is sampled from $\pi(y)$; otherwise the largest is taken. Imagination uses the cerebellum, a
+cortex that predicts from the senses and a motor command how the senses will change, what reward follows
+and whether the stretch ends; its only teacher is what really happens, and its trust is how much better it
+predicts than assuming nothing changes. It looks a few actions ahead (or rehearses whole courses of
+movement for continuous bodies) and scores the outcomes with the critic. The body also senses its last
+$k$ commands, because a push may land several moments after it is sent.
+
+\subsection{Sleep}
+\label{sec:sleep}
+
+The brain sleeps by itself at the first pause after $T_s$ waking moments, or wherever it is after $2T_s$.
+Remembered senses are stored raw and adapted to the senses' current scale when relived.
+
+\paragraph{Dreams.} $N_d$ lasting memories, recent ones most often, are lived again with today's critic
+\citep{foster2006reverse}: $\delta' = f_{\text{then}} + \gamma V(x') - V(x)$. The critic learns from
+$\delta'$ and the actor from $\kappa\,\delta'$, where the kinship
+$\kappa = \exp\!\big(\min(\log \pi_{\text{now}}(a|x) - \log \pi_{\text{then}}(a|x), 0)\big)$ is how far this
+self would still act that way. Each lesson is rewritten as it is now understood.
+
+\paragraph{The striatum's night.} The striatum is a cortex with one output per action
+\citep{samejima2005representation}, and it learns only in sleep. A judge, a copy frozen when sleep began,
+sets the target for batches of remembered moments:
+\begin{equation}
+  y = f + \gamma\,(1 - \text{end})\; Q_{\text{judge}}\!\big(x', \arg\max_{a'} Q(x', a')\big),
+  \label{eq:striatum}
+\end{equation}
+learned with gain control at the action taken. Its synapses learn at two speeds
+\citep{benna2016computational}: quick ones with each batch, settled ones slowly following; waking life
+hears only the settled ones. It does not hear the felt commands.
+
+\subsection{What makes a system BIB-3}
+
+As with other architectures, a system is named for its defining mechanisms rather than every detail of
+its first model. A system is a BIB-3 if it has (i) a residual stream whose error descends through
+separate, locally learned feedback (\ref{eq:credit}--\ref{eq:feedback}); (ii) dopamine that turns
+eligibility traces into learning (\ref{eq:dopamine}), given per moment or per stretch of action; (iii)
+one-shot memory recalled by similarity (\ref{eq:recall}), whose voice is made of dopamine or heard
+through standing; (iv) standing for every voice not made of dopamine (\ref{eq:standing}); and (v) sleep
+that the brain enters by itself and in which remembered moments are relived and learned from. It keeps no
+optimiser statistics in any synapse, uses no pretrained weights, holds no knowledge of any world, and
+learns throughout its life. Everything else is a model choice: sizes and depth, the neuron model, the
+exact local rule for the feedback weights, the memory's data structure, what learns in sleep, the bounded
+step, curiosity and drives, the striatum, imagination, felt commands, and hardware.
+
+\subsection{Models}
+\label{sec:models}
+
+\begin{table}[t]
+\centering
+\small
+\caption{BIB-3 Base, the model measured in this paper. One configuration is used for every world.}
+\label{tab:base}
+\begin{tabular}{llr}
+\toprule
+Symbol & Meaning & Value \\
+\midrule
+$L \times d$ & cortex hidden layers $\times$ width & $2 \times 128$ \\
+$k$ & commands felt as a sense & 4 \\
+$d_m$, $\rho_{\max}$ & working memory width, longest hold & 256, 0.98 \\
+$\gamma$, $\lambda$ & discount, trace decay & 0.99, 0.8 \\
+$\kappa_a$, $\kappa_c$ & caution of actor, critic & 3, 2 \\
+$\ell$, $\tau$ & actor's leak, settling (moments) & 0.5, 20{,}000 \\
+$c$ & curiosity at birth & 0.03 \\
+$\beta$, $R$ & recall sharpness, rivals & 30, 32 \\
+$h$ & habit strength & 3 \\
+$T_s$, $N_d$ & waking moments before sleep, dreams per sleep & 2{,}000, 1{,}000 \\
+$\sigma$, $B$ & striatum's say, batch & 10, 32 \\
+$\psi$ & imagination's say & 10 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:base} gives BIB-3 Base. The depth study (Section~\ref{sec:depth}) uses the cortex alone,
+at depths $L = 1$ to $8$, on text. Every component of the reference implementation has a lesion setting
+that switches it off, so each can be tested for what it adds to a model. A full specification, with the
+order of operations as algorithms, is in \texttt{docs/ARCHITECTURE.md}.
 
 \subsection{Guardrails}
 
-A test scans the brain package and fails on any construct that computes backpropagation's gradients,
-names an optimiser, imports a world or game library, or names a task. The reference implementation needs
-only NumPy.
+A test scans the reference implementation and fails on any construct that computes backpropagation's
+gradients, names an optimiser, imports a world or game library, or names a task. It needs only NumPy.
 
 \section{Evaluation}
 
@@ -346,6 +464,7 @@ raised \emph{lagged} from 0.05 to 0.85 on fresh seeds; because that change was g
 we report it as a development result. The held-back worlds have now been seen and must be replaced.
 
 \subsection{Depth}
+\label{sec:depth}
 
 \begin{table}[t]
 \centering

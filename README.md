@@ -8,9 +8,17 @@ and no knowledge of any task, learns games, continuous control, a market, classi
 through the same system, and every synapse learns only from what its own two neurons did and a
 broadcast neuromodulator.
 
-BIB-3 is an architecture, not a codebase. This repository is its reference implementation, in Python
-with NumPy, and the place its measurements were taken. The architecture can be built again in other
-languages, at other scales, or in hardware.
+**BIB-3 is an architecture, the way the Transformer is.** It is a set of components, each defined by
+its equations, and a way of joining them: one learning block (a residual cortex whose errors travel
+through separate, locally learned feedback), joined by dopamine, one-shot memory, standing and sleep.
+Anyone can implement it their own way, in another language, at another size or in hardware, and it is
+still a BIB-3. The full definition is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+| Level | What it is | Here |
+|---|---|---|
+| Architecture | the components and their equations | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| Model | the architecture with a body, chosen components and hyperparameter values | **BIB-3 Base**, the model behind every result below |
+| Implementation | code or hardware that runs a model | `bib3/`, the reference implementation (Python and NumPy) |
 
 ## The breakthrough for Organismic AI
 
@@ -111,7 +119,7 @@ first contact ([docs/EVALUATION.md](docs/EVALUATION.md)).
 | Read | For |
 |---|---|
 | [docs/OAI_AND_BIB-3.md](docs/OAI_AND_BIB-3.md) | What OAI is, what BIB-3 shows for it, and where it sits among backprop-free, bio-inspired approaches |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The architecture as a specification, independent of this code |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | **The architecture, defined**: every component as equations, the order of operations, and what makes a system BIB-3 |
 | [docs/BENCHMARK.md](docs/BENCHMARK.md) | **The full benchmark: BIB-3 against every rival in every world** |
 | [docs/EVALUATION.md](docs/EVALUATION.md) | How it is tested, the held-back worlds, and how to reproduce |
 | [papers/arxiv/main.pdf](papers/arxiv/main.pdf) | **The paper** (arXiv format; source in `papers/arxiv/`) |
@@ -136,11 +144,18 @@ justifies crossing:
 
 ## What it is made of
 
-A predictive cortex with learned feedback and per-neuron gain control; working memory; a forecast
-of every sense; an actor and critic driven by dopamine; a one-shot hippocampus; a striatum that learns
-the worth of actions in sleep; a cerebellum that learns a forward model, used by imagination to plan;
-a rule that weighs each advising voice by how well dopamine has borne it out; drives; and a felt sense
-of the commands it last sent. Each is specified in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+**Defining mechanisms**, the ones that make a system BIB-3:
+1. **Local credit:** a residual cortex whose error descends through separate feedback weights that learn
+   by local rules. There is no weight transport and no backward pass.
+2. **Dopamine:** a reward-prediction error that turns each synapse's eligibility trace into learning.
+3. **One-shot memory:** a hippocampus that writes a moment in one step and recalls it by similarity.
+4. **Standing:** a voice that advises action is heard only as far as dopamine has borne it out.
+5. **Sleep:** the brain sleeps by itself and relives remembered moments.
+
+**BIB-3 Base also uses** working memory, a forecast of every sense whose surprise drives curiosity,
+drives, a bounded step, a striatum that learns the worth of actions only in sleep, a cerebellum used by
+imagination to plan, and a felt sense of the commands it last sent. These are model choices: a BIB-3 may
+leave them out or build them differently.
 
 ## Use the reference implementation
 

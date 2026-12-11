@@ -1,4 +1,4 @@
-\begin{thebibliography}{33}
+\begin{thebibliography}{35}
 \providecommand{\natexlab}[1]{#1}
 \providecommand{\url}[1]{\texttt{#1}}
 \expandafter\ifx\csname urlstyle\endcsname\relax
@@ -101,6 +101,13 @@ Jeff Hawkins and Subutai Ahmad.
   in neocortex.
 \newblock \emph{Frontiers in Neural Circuits}, 10:\penalty0 23, 2016.
 \newblock \doi{10.3389/fncir.2016.00023}.
+
+\bibitem[He et~al.(2016)He, Zhang, Ren, and Sun]{he2016deep}
+Kaiming He, Xiangyu Zhang, Shaoqing Ren, and Jian Sun.
+\newblock Deep residual learning for image recognition.
+\newblock In \emph{Proceedings of the IEEE Conference on Computer Vision and
+  Pattern Recognition (CVPR)}, pages 770--778, 2016.
+\newblock \doi{10.1109/CVPR.2016.90}.
 
 \bibitem[Hinton(2022)]{hinton2022forward}
 Geoffrey Hinton.
@@ -224,6 +231,14 @@ Giulio Tononi and Chiara Cirelli.
 \newblock Organismic {AI}: intelligence as a living, self-preserving dynamical
   system.
 \newblock \url{https://www.unikai.in/oai}, 2026.
+
+\bibitem[Vaswani et~al.(2017)Vaswani, Shazeer, Parmar, Uszkoreit, Jones, Gomez,
+  Kaiser, and Polosukhin]{vaswani2017attention}
+Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit, Llion Jones,
+  Aidan~N. Gomez, {\L}ukasz Kaiser, and Illia Polosukhin.
+\newblock Attention is all you need.
+\newblock In \emph{Advances in Neural Information Processing Systems},
+  volume~30, 2017.
 
 \bibitem[Whittington and Bogacz(2017)]{whittington2017approximation}
 James C.~R. Whittington and Rafal Bogacz.
