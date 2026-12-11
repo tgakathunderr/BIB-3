@@ -1,6 +1,7 @@
 """Static guardrails that keep the brain task-blind and backprop-free.
 
-Adapted from BIB-5's anti_cheat scanner (``_archive/BIB-5/bib5/guardrails``),
+Adapted from the anti_cheat scanner of BIB-5, an internal line of work whose
+archive (``_archive/BIB-5/bib5/guardrails``) is not part of this repository,
 but collecting every violation instead of stopping at the first, matching
 identifier *tokens* (so ``value_and_grad`` is caught), checking string
 constants and keyword arguments too, banning dynamic access that could hide
