@@ -33,13 +33,19 @@ for the generated families and held-back worlds. Compute is not matched: the bra
 ## 4. Discipline
 
 - Brain settings are developed on development seeds (820-822 for families, 900-916 for worlds) and
-  frozen. The benchmark uses seeds 0-2, never used in development.
+  frozen. The benchmark uses seeds 0-2, never used to tune the brain. They have, however, been used for
+  two benchmark runs: the first with brain `0d4668d`, and, after further development on other seeds and
+  on the opened held-back worlds, the second with `b30cf1d` (section 5). Both are published.
 - Every change to the brain is tested against a rule written down before it runs, in
   `reports/phase4_notes.md`. Most changes failed their rule and were dropped; the log keeps them.
 - Held-back worlds are not read by the builder until a checkpoint, and are then run once.
-- `tests/test_oai.py` fails if anything in `bib3/` computes backprop's gradients, and
-  `arena/guardrails.py` fails if the brain package names a world, imports the arena or any game
-  library, uses an optimiser, or holds anything but source code.
+- Backprop is kept out by two checks. `arena/guardrails.py` is a static scan of `bib3/` that fails if
+  the package imports an autodiff library, names an optimiser, names a world, imports the arena or any
+  game library, or holds anything but source code. `tests/test_oai.py` adds behavioural checks: the
+  feedback weights must start unrelated to the forward weights, and a layer's credit must not change
+  when the forward weights above it are swapped (no weight transport). A static scan cannot rule out
+  every hand-written equivalent of backprop, so the checks are a guard, not a proof; the code itself is
+  short enough to read.
 
 ## 5. Results (brain at commit `b30cf1d`, seeds 0-2)
 
@@ -59,7 +65,9 @@ none in each of ten games; on six development seeds with thirty final games the 
 share of about 1.19, so the shortfall is most likely noise, but 0.69 is the reported number. Chess is
 not scored because no learner, rival or brain, beat random moves within the budget.
 
-**Held-back worlds**, first contact (brain `0d4668d`): regulate 1.00 (a body with no reward at all),
+**Held-back worlds**, first contact (brain `0d4668d`, the earlier brain, not `b30cf1d`): regulate 1.00
+(no external reward; the only signal is the drive on a body channel the world declares, whose setpoint
+matches the brain's built-in drive),
 duel 0.87, lattice 0.69, switchboard 0.58, lagged 0.09, ledger -0.03. Two of six pass. These worlds have
 now been opened and can no longer serve as a blind test.
 

@@ -6,6 +6,10 @@ environment steps. Scores are the mean final score on held-out episodes over see
 (Pendulum's SAC and random baselines: seeds 0 and 1). Higher is better except text, which is bits per
 character. **Bold** marks the best agent in each world.
 
+With three seeds, most of the gaps below are within seed-to-seed noise. The per-seed results are in
+[Head to head](#head-to-head), and the limits of the comparison are in
+[Read this with the following in mind](#read-this-with-the-following-in-mind).
+
 ## Full comparison
 
 | World | BIB-3 (no backprop) | DQN | PPO | SAC | GRU | Transformer | kNN memory | Lookup | Random |
@@ -28,6 +32,18 @@ character. **Bold** marks the best agent in each world.
 
 Raw runs: `reports/stage4_b30cf1d.jsonl` (BIB-3) and `reports/stage4.jsonl` (rivals).
 
+- **Survival** pays an external reward of 0. BIB-3 feels its own drive (relief when a body channel
+  recovers); DQN and PPO here are the plain versions and get no learning signal at all. It is not a
+  like-for-like comparison, and it is left out of the head-to-head counts below. The arena already has
+  drive-wrapped rivals (`arena/baselines/drive.py`, agents `dqn+drive` and `ppo+drive`) that receive the
+  same drive reward; they were not part of this run. In the Arena's first baselines (`reports/phase0.md`),
+  DQN with the drive reward survived about 185 steps against about 156 without it.
+- **Chess** scores the moves of a learner against random replies. Each illegal pick costs a small
+  penalty, up to four times a move before a legal move is made at random. A greedy policy that keeps
+  repeating the same illegal pick takes that penalty every move, which most likely explains why every
+  learner here, rivals included, scores below random play. The world measures nothing useful yet and is
+  not scored. A fix (masking illegal moves, or scoring by game outcome) is planned.
+
 ## Share of the best specialist
 
 The benchmark's measure places the brain between random play (0) and the best rival in each world (1),
@@ -45,15 +61,45 @@ and passes a world at 0.8.
 | Acrobot | 0.99 | | | |
 
 13 of 14 scored worlds at or above 0.8; mean share 1.08; smallest 0.69 (Seaquest). Chess is not scored:
-every learner, rivals included, played worse than random moves within the budget.
+every learner, rivals included, played worse than random moves within the budget (see the note above).
+Shares above 1 rest on three seeds and would likely shrink towards 1 with more. Survival's 1.49 is against
+rivals that got no learning signal (see above).
+
+**Text against a simpler baseline.** The text share uses uniform random guessing (6.02 bits per character)
+as its zero. Measured instead from the n-gram lookup (2.83) to the GRU (2.49), BIB-3's 2.68 covers about
+43% of that gap.
 
 ## Head to head
 
-- **Against DQN** (13 worlds where both ran): BIB-3 scores higher in 9 (Acrobot, Asterix, Bandit,
-  Breakout, Freeway, Market, Space Invaders, Spirals, Survival), ties in CartPole, and is lower in 3
-  (Pong, Seaquest, Chess).
-- **Against PPO** (13 worlds): higher in 7 (Bandit, Breakout, CartPole, Freeway, Space Invaders,
-  Spirals, Survival) and lower in 6 (Acrobot, Asterix, Market, Pong, Seaquest, Chess).
+Final scores seed by seed, from the raw runs above:
+
+| World | BIB-3 | DQN | PPO | BIB-3 higher than DQN | than PPO |
+|---|---|---|---|---|---|
+| Acrobot | -87.3, -93.5, -81.3 | -84.6, -181.6, -77.5 | -85.4, -82.8, -87.3 | 1 of 3 seeds | 1 of 3 seeds |
+| Asterix | 0.700, 1.200, 0.200 | 0.400, 0.500, 1.000 | 1.200, 0.500, 0.500 | 2 of 3 seeds | 1 of 3 seeds |
+| Bandit | 0.702, 0.656, 0.710 | 0.563, 0.424, 0.575 | 0.615, 0.341, 0.464 | 3 of 3 seeds | 3 of 3 seeds |
+| Breakout | 8.0, 4.8, 6.2 | 7.4, 5.7, 5.8 | 5.3, 5.3, 4.3 | 2 of 3 seeds | 2 of 3 seeds |
+| CartPole | 500.0, 500.0, 500.0 | 500.0, 500.0, 500.0 | 429.6, 500.0, 500.0 | 0 of 3 seeds, 3 tied | 1 of 3 seeds, 2 tied |
+| Chess | -5.5, -5.5, -5.9 | -5.4, -5.5, -5.5 | -5.0, -5.6, -5.2 | 0 of 3 seeds | 1 of 3 seeds |
+| Freeway | 26.5, 25.3, 29.9 | 14.6, 21.6, 18.5 | 22.1, 17.9, 14.8 | 3 of 3 seeds | 3 of 3 seeds |
+| Market | 59.4, 64.5, 40.8 | 57.4, 63.7, 42.1 | 60.6, 65.3, 45.2 | 2 of 3 seeds | 0 of 3 seeds |
+| Pong | 8.3, 10.1, 8.0 | 10.1, 11.5, 11.2 | 5.6, 11.0, 11.2 | 0 of 3 seeds | 1 of 3 seeds |
+| Seaquest | 0.700, 0.300, 0.500 | 0.400, 0.500, 1.100 | 0.400, 0.700, 0.900 | 1 of 3 seeds | 1 of 3 seeds |
+| Space Invaders | 28.2, 27.6, 19.5 | 19.2, 28.1, 25.1 | 6.3, 11.3, 13.9 | 1 of 3 seeds | 3 of 3 seeds |
+| Spirals | 1.000, 1.000, 0.998 | 0.994, 0.992, 0.974 | 0.312, 0.294, 0.310 | 3 of 3 seeds | 3 of 3 seeds |
+| Survival (see note) | 191.4, 263.1, 190.0 | 145.9, 185.6, 154.2 | 48.5, 51.0, 48.5 | 3 of 3 seeds | 3 of 3 seeds |
+
+- **Against DQN**, leaving out Survival (no reward signal for DQN) and Chess (not scored): BIB-3 is
+  clearly ahead on Bandit and Freeway, higher on every seed in both. It is also higher on every seed on
+  Spirals, where both are close to perfect. On Acrobot, Asterix, Breakout, Market and Space Invaders its
+  mean is higher, but it is higher on only one or two of three seeds, and on Acrobot the gap comes from
+  one poor DQN seed. CartPole is tied. DQN is ahead on Pong on every seed, and on Seaquest by mean. In
+  short, BIB-3 matches DQN in most worlds and is clearly ahead in two.
+- **Against PPO**, on the same basis: BIB-3 is higher on every seed on Bandit, Freeway, Space Invaders
+  and Spirals, and higher by mean on Breakout and CartPole. PPO is higher by mean on Acrobot, Asterix,
+  Market, Pong and Seaquest, mostly by small margins.
+- Three seeds are too few for confidence intervals to mean much. These are counts of seeds, not tests
+  of significance.
 - **Against the sequence models on text:** behind the GRU by 0.20 bits per character and the transformer
   by 0.08; ahead of the n-gram lookup.
 - **Against SAC on Pendulum:** behind (-339 against -151), though well clear of random (-1291).
@@ -63,18 +109,31 @@ DQN and PPO for actions, SAC for continuous movement, the GRU and transformer fo
 
 ## Read this with the following in mind
 
-- **Same data, not the same compute.** All agents get the same environment steps. BIB-3 is far slower per
-  step (Space Invaders: about 5,300 s against about 320 s for DQN).
+- **Same data, not the same compute.** All agents get the same environment steps. In these logs BIB-3
+  takes about 12 to 43 times DQN's wall time per run (Space Invaders: about 6,500 s against about 320 s
+  for DQN; chess about 12,100 s; CartPole about 8,300 s).
 - **Rivals at their standard recipe.** DQN, PPO and SAC follow CleanRL-style defaults; they were not tuned
-  per world to their best.
+  per world to their best. PPO runs one environment with 64-unit layers.
+- **Observations.** DQN and PPO see raw, unnormalised observations, while BIB-3 normalises each sense
+  channel with a running mean and variance (`bib3/socket.py`). This may favour BIB-3 in worlds whose
+  channels differ widely in scale.
 - **Small budgets.** 100,000 steps for most games and control, 150,000 for Pong and survival, 500,000 for
-  CartPole, 300,000 characters of text. Results at larger budgets are not measured.
+  CartPole, 300,000 characters of text. For the MinAtar games, 100,000 steps is about 2% of the usual
+  5 million, so every rival is far from its best there. Results at larger budgets are not measured.
 - **Three seeds, ten final episodes.** In the MinAtar games one point in one episode moves a score
   noticeably. On six development seeds with thirty final episodes, BIB-3 scores 0.77 in Seaquest
   (above both rivals), so its benchmark shortfall there is most likely noise.
-- **Held-out but not unseen.** Benchmark seeds were never used in development, but the brain's settings
-  were developed on the same games at other seeds, as any method's hyperparameters are. Generality on
-  truly unseen worlds is tested separately (`docs/EVALUATION.md`): two of six passed at first contact.
+- **Held-out but not unseen.** Benchmark seeds were never used to tune the brain, but its settings were
+  developed on the same games at other seeds, as any method's hyperparameters are. Generality on truly
+  unseen worlds is tested separately (`docs/EVALUATION.md`): two of six passed at first contact.
+- **The benchmark seeds were used twice.** The benchmark was first run with brain `0d4668d` (12 of 14
+  worlds passed; Pong failed at 0.74). Work then continued on development seeds and on the opened
+  held-back worlds, partly aimed at Pong and Seaquest; it changed the brain (felt commands, and a
+  striatum that does not hear them, at `b30cf1d`), and the whole benchmark was run again on the same
+  seeds 0-2 for the numbers above. Both runs are published (`reports/stage4.md`,
+  `reports/stage4.jsonl`). Pendulum and text were also run once on seeds 0 and 1 with an earlier snapshot;
+  those rows were set aside, as `reports/phase4_notes.md` records. Because the seeds had been seen
+  once, this table is not a fully blind test. A run of `b30cf1d` on fresh seeds would remove the doubt.
 
 ## Reproduce
 
