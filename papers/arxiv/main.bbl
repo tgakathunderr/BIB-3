@@ -307,7 +307,8 @@ James C.~R. Whittington and Rafal Bogacz.
   2017.
 \newblock \doi{10.1162/NECO_a_00949}.
 
-\bibitem[Williams et~al.(2017)Williams, Aldrich, and Theodorou]{williams2017model}
+\bibitem[Williams et~al.(2017)Williams, Aldrich, and
+  Theodorou]{williams2017model}
 Grady Williams, Andrew Aldrich, and Evangelos~A. Theodorou.
 \newblock Model predictive path integral control: From theory to parallel
   computation.
