@@ -31,20 +31,22 @@ built as a living, self-preserving system governed by four principles: closed-lo
 continuous time, local online plasticity and sleep consolidation. BIB-3 is a single task-blind brain:
 it receives anonymous vectors of numbers through one interface, is never told the task, and uses one
 configuration for every world. No part of it computes the gradients of backpropagation; every synapse
-learns from the activity of its own two neurons and a broadcast neuromodulator, and a test fails the
-build if this is violated. It combines a deep predictive cortex whose errors travel through learned
-feedback synapses, per-neuron gain control in place of an optimiser, a three-factor actor-critic, a
+learns from the activity of its own two neurons and a broadcast neuromodulator, and a static scan and
+behavioural tests guard this. It combines a deep predictive cortex whose errors travel through learned
+feedback synapses, per-neuron gain control in place of per-synapse optimiser state, a three-factor actor-critic, a
 one-shot hippocampus, a striatum that learns the worth of actions only in sleep, a learned forward
 model used for planning, and a rule that weighs each advising pathway by how well dopamine has borne
 out its promises. We define the architecture by its equations, separately from any model of it. Its
-first model, BIB-3 Base, was evaluated on held-out seeds in fifteen worlds (games, continuous control, a market,
-classification, a survival world and text) against standard backpropagation-trained specialists given
-the same environment steps, BIB-3 reaches at least 80\% of the best specialist's level in 13 of 14
-scored worlds (mean share 1.08), scores higher than DQN in 9 of 13 worlds and higher than PPO in 7 of 13,
-and trails sequence models on text and SAC on continuous control. In a held-back world with no reward at
-all, internal drives alone brought it to perfect play. On six held-back worlds opened once, it passed two
-at first contact; the failures mostly require memory that holds an exact quantity for a long span. On
-text, its local learning rule performs on par with backpropagation on the same network at depths 1 to 8.
+first model, BIB-3 Base, was run in fifteen worlds (games, continuous control, a market,
+classification, a survival world and text), fourteen of them scored, on three held-out seeds, against
+standard backpropagation-trained specialists given the same environment steps. It reaches at least
+80\% of the best specialist's level in 13 of 14 scored worlds (mean share 1.08), matches DQN and PPO in
+most worlds and is ahead of both on every seed in two, and trails sequence models on text and SAC on
+continuous control; with three seeds, most margins are within noise. In a held-back world with no
+external reward, internal drives alone brought it to perfect play. On six held-back worlds opened once, it
+passed two at first contact; the failures mostly require memory that holds an exact quantity for a long
+span. On text, its local learning rule performs on par with backpropagation on the same network at
+depths 1 to 8.
 BIB-3 is, to our knowledge, the first brain to demonstrate the OAI paradigm working, and we offer it as
 evidence on whether local plasticity alone can support general competence across many kinds of world.
 \end{abstract}
@@ -89,16 +91,17 @@ backpropagation). BIB-3 was rebuilt against a written charter that forbids all o
         with no task logic, learns games, continuous control, text and series prediction,
         classification and memory tasks, reaching at least 80\% of the best specialist in 13 of 14
         scored worlds.
-  \item \textbf{Competitiveness at matched data.} Against standard specialists given the same
-        environment steps, it scores higher than DQN in 9 of 13 worlds and than PPO in 7 of 13.
+  \item \textbf{Parity at matched data.} Against standard specialists given the same environment
+        steps, it matches DQN and PPO in most worlds and is ahead of both on every seed in Bandit and
+        Freeway; most other margins are within the noise of three seeds.
   \item \textbf{Local credit assignment that keeps pace with backpropagation in depth}, at depths 1 to 8
-        on character-level text.
+        on character-level text, as learned feedback of this family is expected to.
   \item \textbf{Mechanisms for local learning at the scale of a whole brain}, each adopted only after
         passing a test fixed before it ran: action values learned in sleep under per-neuron gain
         control, arbitration of advice by its record with dopamine, memories relived through the
         senses' current adaptation, and a felt record of commands in flight.
-  \item \textbf{An evaluation discipline} with held-out seeds, pre-registered rules, held-back worlds
-        opened once, and publication of failed trials.
+  \item \textbf{An evaluation discipline} with held-out seeds, rules written before each run, held-back
+        worlds opened once, and publication of failed trials, including both benchmark runs.
 \end{enumerate}
 
 We make no claim of a first for the field of biologically inspired learning; that judgement belongs to
@@ -160,7 +163,7 @@ pathways are made of it, and they are joined by dopamine (\S\ref{sec:dopamine}),
 
 Every pathway (actor, critic, forecast, striatum, cerebellum) is an instance of this block. With input
 $x$, an optional side input $m$ (working memory) that reaches only the output layer, $L$ hidden layers of
-width $d$, and $\phi$ a normalisation across the layer followed by a leaky threshold,
+width $d$, and $\phi$ a normalisation across the layer \citep{ba2016layer} followed by a leaky threshold,
 \begin{align}
   h_0 &= x, \qquad h_1 = \phi(W_1 h_0 + b_1), \qquad
   h_l = h_{l-1} + L^{-1/2}\,\phi(W_l h_{l-1} + b_l) \quad (l = 2,\dots,L), \nonumber\\
@@ -173,11 +176,12 @@ width $d$, and $\phi$ a normalisation across the layer followed by a leaky thres
 output should move), error descends through feedback weights $B_l$ that are \emph{separate} from the
 forward weights $W_l$:
 \begin{equation}
-  u_L = B_o s, \qquad e_l = J_l^{\top}(g_l u_l), \qquad u_{l-1} = u_l + B_l e_l, \qquad
+  u_L = B_L s, \qquad e_l = J_l^{\top}(g_l u_l), \qquad u_{l-1} = u_l + B_{l-1} e_l, \qquad
   T_l = e_l\, h_{l-1}^{\top},
   \label{eq:credit}
 \end{equation}
-where $J_l$ is the Jacobian of $\phi$ at layer $l$ (it needs only that layer's own activity),
+for $l = L,\dots,2$, where $B_l$ carries error from layer $l+1$ down to layer $l$ and is the feedback partner of $W_{l+1}$
+($B_L$ partners the output weights $W_o$), $J_l$ is the Jacobian of $\phi$ at layer $l$ (it needs only that layer's own activity),
 $g_l = L^{-1/2}$ for $l \ge 2$ and $g_1 = 1$. The tag $T_l$ of each synapse is its post-synaptic error
 times its pre-synaptic rate. Feedback weights start random and learn by two local rules
 \citep{akrout2019deep}: each changes as its forward partner does, and every $n=16$ moments a burst of
@@ -188,12 +192,20 @@ noise $\xi$ moves it towards how its own two neurons fire together,
   \label{eq:feedback}
 \end{equation}
 with a share $q$ that shrinks with the width $d$ of the layer below. Feedback thus comes to agree with
-$W^{\top}$ without either reading the other.
+$W^{\top}$ without either reading the other. Both rules are known to drive the feedback towards the
+transpose of the forward weights \citep{akrout2019deep}, so the cortex's credit approaches that of
+backpropagation by design; what is local is how it gets there.
 
 \paragraph{Gain control.} Pathways that learn from batches divide each neuron's teaching signal and each
-input $z$ by its own running scale, $\hat z = \operatorname{clip}(z/\sqrt{\hat P}, -10, 10)$ with
-$P \leftarrow P + 0.001\,(z^2 - P)$. The scale is kept per neuron; a synapse stores only its weight, so
-this is not an optimiser. Online pathways are held steady by the bounded step instead.
+input $z$ by its own running scale,
+\[
+  P \leftarrow P + 0.001\,(z^2 - P), \qquad \widehat{P} = \frac{P}{1 - 0.999^{t}}, \qquad
+  \hat z = \operatorname{clip}\!\Big(\frac{z}{\sqrt{\widehat{P}} + \epsilon},\, -10,\, 10\Big),
+\]
+where $t$ counts the batches the neuron has met. The scale is kept per neuron, not per synapse, and a
+synapse stores only its weight. This is a local, per-neuron step normaliser, close in spirit to the
+factored second-moment estimates of Adafactor \citep{shazeer2018adafactor}, rather than per-weight
+optimiser state. Online pathways are held steady by the bounded step instead.
 
 \subsection{Learning from dopamine}
 \label{sec:dopamine}
@@ -211,7 +223,7 @@ reading $[x; m]$. Dopamine is the temporal-difference error \citep{schultz1997ne
 eligibility traces into change under a bounded step \citep{elsayed2024streaming}:
 \begin{align}
   \delta_t &= f_t + \gamma V(x_t) - V(x_{t-1}), \qquad E \leftarrow \gamma\lambda E + T, \nonumber\\
-  \eta &= 1\big/\max\!\big(\kappa \max(|\delta|, 1)\, \lVert E\rVert_1,\ 1\big), \qquad
+  \eta &= 1\big/\max\!\big(\kappa \max(|\delta| + |c_{\text{leak}}|, 1)\, \lVert E\rVert_1,\ 1\big), \qquad
   \Delta W = \frac{\eta}{1 + t/\tau}\,\big(\delta E + c_{\text{leak}} T\big).
   \label{eq:dopamine}
 \end{align}
@@ -222,7 +234,8 @@ taken back towards indifference while dopamine fires. The final layer does not s
 \subsection{Memory}
 \label{sec:memory}
 
-\paragraph{Working memory.} A fixed recurrent pool, never trained and never cleared:
+\paragraph{Working memory.} A fixed recurrent pool in the manner of echo-state networks
+\citep{jaeger2001echo}, never trained and never cleared:
 $s_t = \rho \odot s_{t-1} + (1-\rho) \odot \tanh(U x_t + R s_{t-1})$, with time constants $\rho_i$ spread
 from 0 to $\rho_{\max}$.
 
@@ -235,7 +248,8 @@ lets the $R$ closest keys compete:
   \label{eq:recall}
 \end{equation}
 The forecast's stores hold what came next after each recent span of senses. The lessons store holds
-what dopamine taught at each moment, $v_t = \delta_t\, s^{\text{actor}}_t$, and speaks to action as a
+what dopamine taught at each moment, $v_t = \delta_t\, s^{\text{actor}}_t$, where $s^{\text{actor}}$ is
+the actor's output signal (\S\ref{sec:dopamine}), and speaks to action as a
 \emph{habit}, $\hat v$ scaled by familiarity and by how far the recalled lessons agree. It also keeps
 each whole moment for sleep.
 
@@ -248,7 +262,7 @@ working memory and its own recall; the next input is its teacher. Its miss is th
 
 Several voices advise action. A voice whose advice is not itself made of dopamine is heard only as far as
 dopamine has borne it out, following the idea that the brain arbitrates between controllers by their
-reliability \citep{daw2005uncertainty}. When the body takes action $a$, voice $j$ has promised
+reliability \citep{daw2005uncertainty}. When the body takes action $a$, voice $j$, which adds the vector $A_j$ to the intention $y$, has promised
 $p_j = A_j^{\top}(\mathrm{onehot}(a) - \pi(y))$; with slow running averages,
 \begin{equation}
   \text{skill}_j = \operatorname{clip}\!\left(\frac{\langle p_j\,\delta\rangle}{\langle p_j^2\rangle}, 0, 1\right),
@@ -257,13 +271,16 @@ $p_j = A_j^{\top}(\mathrm{onehot}(a) - \pi(y))$; with slow running averages,
       + \psi\,\text{skill}_I\,\text{trust}\cdot\text{lean}(x).
   \label{eq:standing}
 \end{equation}
-Habit needs no standing, since its lessons are dopamine already; the striatum's worth $Q$ and
-imagination's lean must earn theirs. A voice that promises at random is not heard. While learning, the
+Here $\text{lean}(x)$ is how imagination would shift the intention, and $\text{trust}$ is how much better the
+cerebellum predicts than assuming nothing changes (below). Habit needs no standing, since its lessons are
+dopamine already; the striatum's worth $Q$ and imagination's lean must earn theirs. A voice that promises at random is not heard. While learning, the
 action is sampled from $\pi(y)$; otherwise the largest is taken. Imagination uses the cerebellum, a
 cortex that predicts from the senses and a motor command how the senses will change, what reward follows
 and whether the stretch ends; its only teacher is what really happens, and its trust is how much better it
-predicts than assuming nothing changes. It looks a few actions ahead (or rehearses whole courses of
-movement for continuous bodies) and scores the outcomes with the critic. The body also senses its last
+predicts than assuming nothing changes. Like Dyna \citep{sutton1990integrated}, it plans with a learned
+model: it looks a few actions ahead (or, for continuous bodies, rehearses whole courses of movement and
+weighs them by their outcomes, as in model-predictive path integral control \citep{williams2017model})
+and scores the outcomes with the critic. The body also senses its last
 $k$ commands, because a push may land several moments after it is sent.
 
 \subsection{Sleep}
@@ -272,22 +289,27 @@ $k$ commands, because a push may land several moments after it is sent.
 The brain sleeps by itself at the first pause after $T_s$ waking moments, or wherever it is after $2T_s$.
 Remembered senses are stored raw and adapted to the senses' current scale when relived.
 
-\paragraph{Dreams.} $N_d$ lasting memories, recent ones most often, are lived again with today's critic
-\citep{foster2006reverse}: $\delta' = f_{\text{then}} + \gamma V(x') - V(x)$. The critic learns from
-$\delta'$ and the actor from $\kappa\,\delta'$, where the kinship
-$\kappa = \exp\!\big(\min(\log \pi_{\text{now}}(a|x) - \log \pi_{\text{then}}(a|x), 0)\big)$ is how far this
-self would still act that way. Each lesson is rewritten as it is now understood.
+\paragraph{Dreams.} $N_d$ lasting memories, recent ones most often, are lived again with today's critic, a form of
+experience replay \citep{lin1992self} after the replay seen in sleeping animals
+\citep{wilson1994reactivation,foster2006reverse}: $\delta' = f_{\text{then}} + \gamma V(x') - V(x)$, where
+$f_{\text{then}}$ is what was felt at the time. The critic learns from $\delta'$ and the actor from
+$\kappa\,\delta'$, where the kinship
+$\kappa = \exp\!\big(\min(\log \pi_{\text{now}}(a|x) - \log \pi_{\text{then}}(a|x), 0)\big)$, with
+$\pi_{\text{then}}$ the policy recorded when the moment was lived, is how far this self would still act
+that way. This is a truncated importance weight, as in Retrace and V-trace
+\citep{munos2016safe,espeholt2018impala}. Each lesson is rewritten as it is now understood.
 
 \paragraph{The striatum's night.} The striatum is a cortex with one output per action
 \citep{samejima2005representation}, and it learns only in sleep. A judge, a copy frozen when sleep began,
-sets the target for batches of remembered moments:
+sets the target for batches of remembered moments, with the action chosen by the learner and valued by the
+judge, as in double Q-learning \citep{vanhasselt2016deep}:
 \begin{equation}
   y = f + \gamma\,(1 - \text{end})\; Q_{\text{judge}}\!\big(x', \arg\max_{a'} Q(x', a')\big),
   \label{eq:striatum}
 \end{equation}
 learned with gain control at the action taken. Its synapses learn at two speeds
-\citep{benna2016computational}: quick ones with each batch, settled ones slowly following; waking life
-hears only the settled ones. It does not hear the felt commands.
+\citep{benna2016computational}: quick ones with each batch, and \emph{settled} ones that slowly follow
+them as a running average; waking life hears only the settled ones. It does not hear the felt commands.
 
 \subsection{What makes a system BIB-3}
 
@@ -338,8 +360,12 @@ order of operations as algorithms, is in \texttt{docs/ARCHITECTURE.md}.
 
 \subsection{Guardrails}
 
-A test scans the reference implementation and fails on any construct that computes backpropagation's
-gradients, names an optimiser, imports a world or game library, or names a task. It needs only NumPy.
+A static scan of the reference implementation fails on any import of an autodiff library, any named
+optimiser, any import of a world or game library, or any task name. Behavioural tests add that the
+feedback weights start unrelated to the forward weights, and that a layer's credit does not change when the
+forward weights above it are swapped (no weight transport). A static scan cannot rule out every
+hand-written equivalent of backpropagation, so these checks are a guard rather than a proof; the brain is
+small enough to read in full. It needs only NumPy.
 
 \section{Evaluation}
 
@@ -352,20 +378,30 @@ inputs are scrambled and sign-flipped per seed, so no layout can be known in adv
 \paragraph{Rivals.} DQN \citep{mnih2015human} and PPO \citep{schulman2017proximal} in CleanRL-style
 implementations \citep{huang2022cleanrl}, SAC \citep{haarnoja2018soft} for continuous control, a GRU and a
 transformer for text, nearest-neighbour episodic memory, lookup and $n$-gram tables, and random play. Each is
-trained afresh per world with its standard recipe, not tuned per world.
+trained afresh per world with its standard recipe, not tuned per world. PPO runs one environment with
+64-unit layers. DQN and PPO see raw observations, while BIB-3 normalises each sense channel with a running
+mean and variance.
 
 \paragraph{Budgets.} All agents receive the same environment steps: 100{,}000 for most games and control,
 150{,}000 for Pong and survival, 500{,}000 for CartPole, 300{,}000 characters of text, and 30{,}000 for the
-held-back worlds. Compute is not matched; BIB-3 is roughly fifteen times slower per step.
+held-back worlds. For the MinAtar games, 100{,}000 steps is about 2\% of the usual 5 million, so every
+rival is far from its best there. Compute is not matched: in our logs BIB-3 takes about 12 to 43 times
+DQN's wall time per run.
 
 \paragraph{Measure.} Each world's random play scores 0 and its best rival 1; the brain's \emph{share} is
 where its mean final score over seeds 0--2 falls on that scale, and a world passes at 0.8. The general
 measure is the smallest share.
 
-\paragraph{Discipline.} Settings were developed on separate development seeds and frozen; seeds 0--2 were
-never used in development. Every change was tested against a rule written down before it ran; most failed
-and were dropped, and all are published. The held-back worlds were not read by the builder until a
-checkpoint and were then run once.
+\paragraph{Discipline.} Settings were developed on separate development seeds (900--916 for worlds,
+820--822 for generated families) and were never tuned on seeds 0--2. The benchmark seeds were, however,
+used twice. The benchmark was first run with brain \texttt{0d4668d}, which passed 12 of 14 worlds (Pong
+failed at a share of 0.74). Development then continued on other seeds and on the opened held-back worlds,
+partly aimed at Pong and Seaquest; it added felt commands and kept them from the striatum
+(\texttt{b30cf1d}), and the whole benchmark was run again on seeds 0--2. The results below are from this
+second run; both runs are published, and the first is summarised in Section~\ref{sec:firstrun}. Because
+the seeds had been seen once, these results are not a fully blind test. Every change was tested against a
+rule written down before it ran; most failed and were dropped, and all are published. The held-back
+worlds were not read by the builder until a checkpoint and were then run once.
 
 \section{Results}
 
@@ -377,7 +413,8 @@ checkpoint and were then run once.
 \setlength{\tabcolsep}{4pt}
 \caption{Mean final score on held-out episodes over seeds 0--2 (Pendulum's SAC and random: seeds 0--1).
 Higher is better except text (bits per character). Bold marks the best agent. BIB-3 uses no
-backpropagation; every rival does.}
+backpropagation; every rival does. Survival pays no external reward, so the plain DQN and PPO there get no
+learning signal while BIB-3 feels its own drive; it is not a like-for-like comparison.}
 \label{tab:main}
 \begin{tabular}{lrrrrrrrrr}
 \toprule
@@ -402,11 +439,17 @@ Chess          & $-5.66$       & $-5.45$  & $-5.28$        & & & & & & \best{$-4
 \end{tabular}
 \end{table}
 
-Table~\ref{tab:main} gives every agent's score. BIB-3 is the only agent that ran on every world. Against
-DQN it scores higher in 9 of the 13 worlds both ran (Acrobot, Asterix, Bandit, Breakout, Freeway, Market,
-Space Invaders, Spirals, Survival), ties in CartPole, and is lower in Pong, Seaquest and Chess. Against
-PPO it is higher in 7 of 13. It trails the GRU (by 0.20 bits per character) and the transformer (by 0.08)
-on text, and SAC on Pendulum, while remaining far from random in both.
+Table~\ref{tab:main} gives every agent's score. BIB-3 is the only agent that ran on every world. With
+three seeds, most gaps are within seed-to-seed noise, so we compare seed by seed (per-seed scores are in
+\texttt{docs/BENCHMARK.md}). Leaving out Survival (not like for like) and Chess (not scored), BIB-3 is
+higher than both DQN and PPO on every seed in Bandit and Freeway, and on every seed in Spirals, where all
+three are near perfect. Its mean is also higher than DQN's on Acrobot, Asterix, Breakout, Market and Space
+Invaders, but on only one or two of three seeds each, and on Acrobot because of one poor DQN seed; DQN
+is ahead on Pong on every seed. Against PPO it is higher on every seed in Space Invaders, and PPO is
+higher by mean, mostly by small margins, on Acrobot, Asterix, Market, Pong and Seaquest. In short, it
+matches the two specialists in most worlds and is clearly ahead in two. It trails the GRU (by 0.20 bits
+per character) and the transformer (by 0.08) on text, and SAC on Pendulum, while remaining far from
+random in both.
 
 \begin{table}[t]
 \centering
@@ -429,24 +472,38 @@ Acrobot & 0.99 & & \\
 \end{tabular}
 \end{table}
 
-As shares (Table~\ref{tab:share}), 13 of 14 scored worlds reach 0.8 and the mean is 1.08. Chess is not
-scored because no learner, rival or brain, beat random moves within the budget. Seaquest falls short at
+As shares (Table~\ref{tab:share}), 13 of 14 scored worlds reach 0.8 and the mean is 1.08. Shares above 1
+rest on three seeds and would likely shrink towards 1 with more, and Survival's 1.49 is against rivals
+without a learning signal. Text's share of 0.94 is measured from uniform guessing (6.02 bits); measured
+from the $n$-gram lookup (2.83) to the GRU (2.49), BIB-3 covers about 43\% of the gap. Chess is not scored
+because no learner, rival or brain, beat random moves within the budget. Its scoring charges a small
+penalty for each illegal pick, up to four times a move, and a greedy policy that repeats one illegal pick
+pays it every move, which most likely explains this; the world needs illegal moves masked or scoring by
+game outcome before it can measure anything. Seaquest falls short at
 0.69; its finals score one point or none in each of ten episodes, so one point moves a seed's share by
 0.19, and on six development seeds with thirty final episodes the same brain scores 0.767 points per game
 (share about 1.19). We report 0.69 as the benchmark result.
+
+\paragraph{The first run.}
+\label{sec:firstrun}
+The first benchmark run, with brain \texttt{0d4668d} on the same seeds and against the same rivals,
+passed 12 of 14 worlds with a mean share of 1.07. Its shares differed from Table~\ref{tab:share} mainly
+in Pong (0.74), Space Invaders (0.81), Bandit (2.31), Freeway (1.35), Survival (1.35) and Pendulum
+(0.96); full tables are in \texttt{reports/stage4.md}.
 
 \subsection{Held-back worlds}
 
 \begin{table}[t]
 \centering
 \small
-\caption{Held-back worlds at first contact (seeds 0--2; 0 is random play, 1 is best play).}
+\caption{Held-back worlds at first contact, with the earlier brain \texttt{0d4668d} (seeds 0--2; 0 is
+random play, 1 is best play).}
 \label{tab:sealed}
 \begin{tabularx}{\linewidth}{lXrr}
 \toprule
 World & What it asks & Seeds & Mean \\
 \midrule
-Regulate & keep a drifting body alive, with no reward at all & 1.00, 1.00, 1.00 & 1.00 \\
+Regulate & keep a drifting body alive, with no external reward & 1.00, 1.00, 1.00 & 1.00 \\
 Duel & beat a hidden machine that reacts to your moves & 0.99, 0.74, 0.89 & 0.87 \\
 Lattice & predict a scrambled ring of cells following one rule & 0.81, 0.42, 0.83 & 0.69 \\
 Switchboard & clear lamps when each switch toggles a hidden set & 0.95, 0.34, 0.46 & 0.58 \\
@@ -456,11 +513,16 @@ Ledger & foretell a running balance kept over a whole episode & $-0.11$, $-0.06$
 \end{tabularx}
 \end{table}
 
-Six worlds were held back from development and opened once (Table~\ref{tab:sealed}). BIB-3 passed two.
-In \emph{regulate}, which gives no reward signal anywhere, internal drives alone brought the body to
-perfect play on every seed, the most direct support for allostasis in this work. Three of the four failures
+Six worlds were held back from development and opened once (Table~\ref{tab:sealed}), with the brain of
+the first benchmark run, \texttt{0d4668d}, not the \texttt{b30cf1d} of Table~\ref{tab:main}. BIB-3 passed
+two. In \emph{regulate}, which pays no external reward, internal drives alone brought the body to perfect
+play on every seed, the most direct support for allostasis in this work. The world does declare a health
+channel as the body's own state, and its setpoint matches the brain's built-in drive, so the drive acts
+as a dense signal there; what the result shows is that a declared body channel is enough, not that no
+signal is needed. Three of the four failures
 require holding an exact quantity over a long span. After this run, a felt record of the last commands
-raised \emph{lagged} from 0.05 to 0.85 on fresh seeds; because that change was guided by the opened world,
+raised \emph{lagged} from 0.05 to 0.85 on fresh development seeds (100--102; the held-back run above scored
+0.09 on seeds 0--2); because that change was guided by the opened world,
 we report it as a development result. The held-back worlds have now been seen and must be replaced.
 
 \subsection{Depth}
@@ -486,8 +548,10 @@ Depth & Local rule & Backpropagation \\
 
 Table~\ref{tab:depth} compares the cortex's local rule with backpropagation on the same network for
 text. At this scale the two are on par at every depth tested, suggesting that the absence of
-backpropagation is not what limits BIB-3 on text. Variation between seeds is large, and this study
-concerns the cortex alone.
+backpropagation is not what limits BIB-3 on text. This is expected rather than surprising: Kolen-Pollack
+learning and weight mirrors pull the feedback towards the transpose of the forward weights
+\citep{akrout2019deep}, so the result confirms that this family keeps pace in our setting, not that it
+is a new mechanism. Variation between seeds is large, and this study concerns the cortex alone.
 
 \subsection{One brain, many worlds}
 
@@ -508,7 +572,8 @@ successes.
         moment's statistics cost a replay learner about four points on Space Invaders; storing them raw
         and adapting them when relived removed the gap.
   \item \textbf{Commands in flight.} Feeling its last commands rescued delayed control and lifted
-        Pendulum and a routing task, but when the striatum also heard them it learned that its own last
+        Pendulum (on development seeds) and a routing task, though Pendulum's benchmark share later fell
+        from 0.96 to 0.84, mostly on one seed. When the striatum also heard them it learned that its own last
         move foretold reward, and Space Invaders fell from 20.5 to 16.3. Withholding them from the
         striatum alone kept every gain.
   \item \textbf{Exact long sums.} Phase cells, whose phase each symbol turns by a learned angle and which
@@ -521,8 +586,8 @@ successes.
 
 \paragraph{For Organismic AI.} BIB-3 is, to our knowledge, the first brain in which all four OAI
 principles are implemented and each is necessary to the results. It demonstrates the paradigm working:
-a task-blind brain, built only from OAI's principles, learns many kinds of world at the level of standard
-specialists in most of them.
+a task-blind brain, built only from OAI's principles, learns many kinds of world at about the level of
+standard specialists in most of them.
 
 \paragraph{For biologically inspired, backpropagation-free learning.} BIB-3 sits where several lines of
 work meet: learned-feedback credit assignment, three-factor reinforcement learning, replay in sleep,
@@ -532,22 +597,29 @@ depth comparison and its reward-free result as evidence that local plasticity ca
 well beyond one task, and as a reference implementation for others to reproduce and challenge.
 
 \paragraph{Limitations.} The scale is small: miniature Atari games, budgets of 30{,}000 to 500{,}000 steps,
-and text at about 2.7 bits per character. Compute is not matched, and the rivals use standard recipes rather
-than per-world tuning. Several verdicts rest on ten final episodes and could move with more seeds. Settings
-were developed on the same games at other seeds. The held-back evaluation passed two of six worlds, so
+and text at about 2.7 bits per character. The comparison has limits of its own: compute is not matched
+(about 12 to 43 times DQN's wall time); the rivals use standard recipes rather than per-world tuning, see
+raw observations while BIB-3 normalises its senses, and in MinAtar get about 2\% of their usual budget;
+PPO runs one environment; and in Survival the rivals get no learning signal. Several verdicts rest on
+three seeds and ten final episodes and could move with more seeds, and the benchmark seeds were used for
+two runs, before and after a change to the brain. Settings were developed on the same games at other
+seeds. The held-back worlds were run with the earlier brain, and were written within the project rather
+than by outside parties. The held-back evaluation passed two of six worlds, so
 generality on truly unseen worlds is not established. Coherent text generation and the retention of old
 skills across a lifetime were not evaluated. BIB-3 contains biologically motivated mechanisms but uses rate
 neurons, not spikes, and we make no claim of biological fidelity beyond locality.
 
-\paragraph{Future work.} New held-back worlds written by people who do not build the brain; exact
+\paragraph{Future work.} A run of the current brain on fresh benchmark seeds, with more seeds and
+drive-wrapped rivals in Survival; a chess world that masks illegal moves; new held-back worlds written by
+people who do not build the brain; exact
 long-span memory that learns within a lifetime's budget; scaling curves for the whole brain over budget and
 size; a clean continual-learning test; and an evaluation of generated text.
 
 \section{Conclusion}
 
 BIB-3 shows that one brain, built from Organismic AI's four principles and learning only by local
-plasticity, can learn games, control, prediction and memory tasks through the same system and reach the
-level of standard backpropagation-trained specialists in most of them, and that internal drives alone can
+plasticity, can learn games, control, prediction and memory tasks through the same system and come close
+to or match standard backpropagation-trained specialists in most of them, and that internal drives alone can
 yield competent behaviour in an unseen world. It falls short where exact memory over long spans is needed,
 and at present scale. We release the architecture's specification, the reference implementation, every
 measurement and the full trial log.
