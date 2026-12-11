@@ -106,12 +106,14 @@ Given a signal s at the output (the direction the output should move), error des
 **feedback weights B_l, separate from the forward weights W_l**:
 
 ```
-u_L = B_o s
+u_L = B_L s
 e_l = J_l(a_l)ᵀ · (g_l u_l),    g_l = L^(-1/2) for l ≥ 2,  g_1 = 1         (3)
-u_{l-1} = u_l + B_l e_l
+u_{l-1} = u_l + B_{l-1} e_l       for l = L, …, 2
 ```
 
-J_l is the Jacobian of φ at layer l. It needs only that layer's own activity, since its mean and
+B_l carries error from layer l+1 down to layer l: it is the feedback partner of W_{l+1}, so B_L
+partners the output weights W_o (W_{L+1}). This is the indexing used in (5) and in the reference
+implementation (`feedback[i]` pairs with `weights[i+1]`). J_l is the Jacobian of φ at layer l. It needs only that layer's own activity, since its mean and
 projection terms stay inside the layer. Each synapse's credit (its *tag*) is local:
 
 ```
@@ -136,11 +138,14 @@ Pathways that learn from batches (the striatum, and wide pathways that gather mo
 neuron's teaching signal and each input by its own running scale:
 
 ```
-P ← P + 0.001 (z² − P),     ẑ = clip( z / sqrt(P̂), −10, 10 )               (6)
+P ← P + 0.001 (z² − P),     P̂ = P / (1 − 0.999^t),     ẑ = clip( z / (sqrt(P̂) + ε), −10, 10 )     (6)
 ```
 
-P̂ is P corrected for the start of life. The scale is kept per neuron; a synapse stores nothing but
-its weight. Online pathways are held steady by the bounded step (8c) instead.
+P̂ is P corrected for the start of life (t counts the batches this neuron has met), and ε = 1e-8. The
+scale is kept per neuron, not per synapse; a synapse stores nothing but its weight. This is a local,
+per-neuron step normaliser, close in spirit to the factored second-moment estimates of Adafactor
+(Shazeer and Stern 2018) or RMS normalisation, rather than per-weight optimiser state. Online pathways
+are held steady by the bounded step (8c) instead.
 
 ## 4. Learning from dopamine
 
@@ -161,7 +166,7 @@ The critic V and the actor y are cortices (§3) that read [x ; m]:
 ```
 δ_t = felt_t + γ · V(x_t) − V(x_{t-1})        (γ·V = 0 if the moment was final)     (8a)
 E ← γλ · E + T                                eligibility trace of each synapse     (8b)
-η = 1 / max( κ · max(|δ|, 1) · ‖E‖₁ , 1 )     bounded step (Elsayed et al. 2024)    (8c)
+η = 1 / max( κ · max(|δ| + |c_leak|, 1) · ‖E‖₁ , 1 )   bounded step (Elsayed et al. 2024)   (8c)
 η_l = η / (1 + t/τ)                           every layer but the last settles      (8d)
 ΔW = η_l · (δ E + c_leak T)                                                         (8e)
 ```
