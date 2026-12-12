@@ -359,4 +359,4 @@ can be tested for what it adds to a model.
 BIB-3 implements the four principles of Organismic AI (`docs/CHARTER.md`): closed-loop allostasis
 (drives and curiosity in (7)), continuous time (one stream of moments, Algorithm 3), local online
 plasticity (§3–4), and sleep consolidation (§7). It adds two of its own: task-blindness (the socket)
-and one brain for every body (one configuration, and a core that several bodies can share).
+and one model for every body (one configuration, and a core that several bodies can share).

@@ -15,7 +15,7 @@ Before BIB-3, no generation of the BIB line demonstrated OAI working. The lab's 
 those generations (BIM-4, BIB-1, BIB-2, an earlier BIB-3 prototype, BIB-4) found that, in every one,
 the cortical layers that should have learned were frozen random matrices, or their output was
 discarded before it reached action selection, and the demonstrations that seemed to work relied on
-something outside the brain: external perceptrons, hand-computed features, hidden backprop-trained
+something outside the architecture: external perceptrons, hand-computed features, hidden backprop-trained
 models, or hard-coded responses. Sleep did nothing, or erased the cortex.
 
 BIB-3 was rebuilt from the ground up against the charter, and is the first BIB in which all four OAI
@@ -24,15 +24,15 @@ principles are real and carry the results:
 | | Earlier BIB generations | BIB-3 |
 |---|---|---|
 | Cortex | frozen random weights, or output discarded | every layer learns, by local rules only |
-| Help from outside the brain | external models and hand-made features | none: one socket, enforced by guardrails |
+| Help from outside the architecture | external models and hand-made features | none: one socket, enforced by guardrails |
 | Backpropagation | hidden in several demos | absent; a static scan and a behavioural test guard against it |
 | Sleep | no effect, or erased the cortex | does essential work; action values are learned only in sleep |
 | Evidence | single demos | 15 worlds (14 scored), held-out seeds, rules fixed before each test, held-back worlds |
 | Language | untrained output disguised with fixed strings | text predicted at 2.68 bits per character, near a GRU |
 | Allostasis | decoration | alone, it drives perfect play in an unseen world with no external reward |
 
-For UnikAI Lab this is the breakthrough the OAI programme was aiming at: a single task-blind brain,
-built only from OAI's four principles, that learns games, control, continuous movement, a market,
+For UnikAI Lab this is the breakthrough the OAI programme was aiming at: a single task-blind brain architecture,
+built only from OAI's four principles, whose first model learns games, control, continuous movement, a market,
 classification and language. On three seeds it reaches at least 80% of the best specialist's level in
 13 of 14 scored worlds, matches DQN and PPO in most worlds and is ahead of both on every seed in Bandit
 and Freeway (`docs/BENCHMARK.md`). With no external reward, its drive on a body channel alone brings it

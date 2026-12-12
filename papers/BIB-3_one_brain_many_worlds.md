@@ -6,7 +6,7 @@
 
 BIB-3 is a single, task-blind brain architecture built under the four principles of Organismic AI (OAI):
 closed-loop allostasis, continuous time, local online plasticity and sleep consolidation. Nothing in the
-brain computes backpropagation's gradients; a static scan and behavioural tests guard this. BIB-3 is defined by its
+architecture computes backpropagation's gradients; a static scan and behavioural tests guard this. BIB-3 is defined by its
 equations, separately from any model of it. Its first model, BIB-3 Base, with one set of settings, is plugged into fifteen worlds through one socket that passes anonymous numbers in and actions
 out: five MinAtar games, Pong, CartPole, Acrobot, continuous Pendulum control, a survival world with body
 state, a bandit, a two-spirals classification, a market, chess against random moves, and Shakespeare text.
@@ -15,20 +15,20 @@ standard specialists (DQN, PPO, SAC, GRU, transformer, nearest-neighbour memory)
 with a mean share of 1.08; head to head it matches DQN and PPO in most worlds and is ahead of both on every seed
 in Bandit and Freeway, with most other margins within the noise of three seeds, and trails the GRU and transformer
 on text and SAC on continuous control. The benchmark seeds were used for two runs, before and after a later change
-to the brain; both are published. An earlier version of the brain was then plugged, once, into six worlds held back
+to the implementation; both are published. A model from an earlier commit was then plugged, once, into six worlds held back
 from development; it passed two, including a body with no external reward (perfect play from its drive on a
 declared body channel), and failed four, three of which
 need memory that holds an exact quantity for a long time. For Organismic AI this is the first working instance of
 the paradigm; for backprop-free, biologically inspired learning it is evidence that local plasticity
-alone can carry one brain to about the level of standard specialists across many kinds of world. We report what
+alone can carry one brain architecture to about the level of standard specialists across many kinds of world. We report what
 holds, what does not, and what the charter's own tests still leave unanswered.
 
 ## Contributions
 
-1. **The first working brain of the OAI paradigm.** All four OAI principles (allostasis, continuous
+1. **The first working brain architecture of the OAI paradigm.** All four OAI principles (allostasis, continuous
    time, local plasticity, sleep) are implemented and carry the results, where every earlier BIB
-   generation relied on frozen cortices or help from outside the brain.
-2. **One backprop-free brain across many kinds of world.** A single configuration, with no task logic,
+   generation relied on frozen cortices or help from outside the architecture.
+2. **One backprop-free brain architecture across many kinds of world.** A single configuration, with no task logic,
    learns games, continuous control, text and series prediction, classification and memory tasks, and
    passes 13 of 14 scored worlds at 80% or more of the best specialist.
 3. **Parity with standard backprop specialists at matched data**: it matches DQN and PPO in most worlds
@@ -36,7 +36,7 @@ holds, what does not, and what the charter's own tests still leave unanswered.
 4. **Local credit assignment that keeps pace with backprop as depth grows**, at depths 1 to 8 on text, as
    learned feedback of this family is expected to.
 5. **Internal drives as a sufficient motive**: perfect play in an unseen world with no external reward.
-6. **Mechanisms that let local learning work at the scale of a whole brain**, each tested against a rule set
+6. **Mechanisms that let local learning work at the scale of a whole brain architecture**, each tested against a rule set
    before it ran:
    - action values learned only in sleep, under per-neuron gain control (a local step normaliser, close
      to Adafactor's) in place of per-synapse optimiser state;
@@ -49,12 +49,12 @@ holds, what does not, and what the charter's own tests still leave unanswered.
 
 The BIB charter (`docs/CHARTER.md`) is the yardstick for everything below. It asks for:
 
-- **One task-blind brain.** It is never told the task; every domain arrives as anonymous numbers through one
+- **One task-blind brain architecture.** A model of it is never told the task; every domain arrives as anonymous numbers through one
   socket, `brain.plug()`, with no task logic inside or around it.
 - **The four OAI principles as a hard boundary.** No score justifies crossing them, and there is no backprop.
 - **Superiority through generality.** Not beating each specialist by a margin, but working well at a
   comparable level everywhere and never falling off in any domain.
-- **Depth.** Mechanisms must keep working as the brain grows deeper and larger.
+- **Depth.** Mechanisms must keep working as the architecture grows deeper and larger.
 - **Honest evidence.** Held-out evaluation, real environments, honest baselines, matched budgets, scaling
   curves, and reserve worlds nobody looks at during development.
 
@@ -119,16 +119,16 @@ feedback pathway) guards against backprop, optimisers and task names in `bib3/`.
 ## 3. Method
 
 The arena (`arena/`) gives every agent the same data and steps per world, with train and held-out splits and
-scrambled wiring, so nothing about a world's layout can be known in advance. The brain's settings were developed
+scrambled wiring, so nothing about a world's layout can be known in advance. The model's settings were developed
 on seeds 820-822 (generated families) and 900-916 (worlds) and frozen; the benchmark uses seeds 0-2, never used to
-tune the brain. Those seeds were used twice: the benchmark was first run with brain `0d4668d` (12 of 14 passed;
+tune the model. Those seeds were used twice: the benchmark was first run with commit `0d4668d` (12 of 14 passed;
 Pong failed at 0.74), development then continued on other seeds and on the opened sealed worlds, partly aimed at
 Pong and Seaquest, and the whole benchmark was run again with `b30cf1d`. The results below are the second run;
 the first is in `reports/stage4.md`. Because the seeds had been seen once, the benchmark is not a fully blind test. Every change was tested against a rule written down before it ran, logged in
 `reports/phase4_notes.md`; most changes failed their rule and were dropped. The six sealed worlds
 (`arena/worlds/sealed.py`) were not read by the builder until the owner's go-ahead, and were then run once.
 
-The headline measure is the **share**: where the brain lands between random play (0) and the best rival (1) on
+The headline measure is the **share**: where the model lands between random play (0) and the best rival (1) on
 the mean final score of three seeds. A world passes at 0.8. Chess is left out: no learner, rival or brain, beat
 random moves within the budget. Its scoring charges a small penalty for each illegal pick, up to four times a
 move, and a greedy policy that repeats one illegal pick pays it every move, which most likely explains this.
@@ -159,11 +159,11 @@ Mean final score on held-out episodes over seeds 0-2, every agent with the same 
 | Chess vs random moves | -5.66 | -5.45 | -5.28 | | | | | | **-4.42** |
 
 With three seeds, most of these gaps are within seed-to-seed noise (per-seed scores in `docs/BENCHMARK.md`).
-Read seed by seed, the brain is ahead of both DQN and PPO on every seed in Bandit and Freeway, and on every
+Read seed by seed, the model is ahead of both DQN and PPO on every seed in Bandit and Freeway, and on every
 seed in Spirals where all are near perfect; it is level with them, within noise, in most other worlds; DQN is
 ahead on Pong on every seed. Survival is not like for like: it pays no external reward, so the plain DQN and
-PPO there get no learning signal while the brain feels its own drive. The brain trails the GRU and transformer
-on text and SAC on Pendulum. The rivals see raw observations while the brain normalises its senses, PPO runs
+PPO there get no learning signal while the model feels its own drive. The model trails the GRU and transformer
+on text and SAC on Pendulum. The rivals see raw observations while the model normalises its senses, PPO runs
 one environment, and the MinAtar budget is about 2% of the usual. As shares of the best specialist:
 
 | World | Kind | Share |
@@ -186,14 +186,14 @@ one environment, and the MinAtar budget is about 2% of the usual. As shares of t
 
 13 of 14 scored worlds pass; the mean share is 1.08 and the smallest is 0.69 (rows in `reports/stage4_b30cf1d.jsonl`).
 Seaquest scores a point or none in each of ten final games, so one point moves a seed's share by 0.19; on six
-development seeds with thirty final games the same brain makes 0.767 points a game, a share of about 1.19. We report
+development seeds with thirty final games the same model makes 0.767 points a game, a share of about 1.19. We report
 the benchmark's 0.69 as the number and give the development evidence beside it. Text's 0.94 is measured from
-uniform guessing; measured from the n-gram lookup (2.83) to the GRU (2.49), the brain covers about 43% of the gap.
+uniform guessing; measured from the n-gram lookup (2.83) to the GRU (2.49), the model covers about 43% of the gap.
 Survival's 1.49 is against rivals without a learning signal.
 
 ### 4.2 Held-back worlds, first contact
 
-Run with the earlier brain `0d4668d`, not the `b30cf1d` of 4.1.
+Run with the earlier commit `0d4668d`, not the `b30cf1d` of 4.1.
 
 | World | What it asks | Share (seeds 0, 1, 2) | Mean |
 |---|---|---|---|
@@ -204,9 +204,9 @@ Run with the earlier brain `0d4668d`, not the `b30cf1d` of 4.1.
 | Lagged | hold an unstable plant still when pushes land late | -0.12 0.21 0.17 | 0.09 |
 | Ledger | foretell a running balance kept over a whole episode | -0.11 -0.06 0.08 | -0.03 |
 
-These are the honest test of generality, and the brain passes two of six. *Regulate* is the cleanest support
+These are the honest test of generality, and the model passes two of six. *Regulate* is the cleanest support
 for OAI in this work: with no external reward, allostasis alone brought the body to perfect play on every seed.
-The world does declare a health channel as the body's own state, whose setpoint matches the brain's built-in
+The world does declare a health channel as the body's own state, whose setpoint matches the model's built-in
 drive, so the drive acts as a dense signal: a declared body channel is enough, not no signal at all. What fails is exact memory over long spans. After the sealed run, giving the body an exact felt
 record of its last commands raised *lagged* from 0.05 to 0.85 on fresh development seeds (100-102; the sealed run
 scored 0.09 on seeds 0-2); because that change was
@@ -214,7 +214,7 @@ guided by the opened world, it is a development result, not a held-back one.
 
 ### 4.3 Depth
 
-Inside a text-only lab (`lab/scaling.py`, 2 million characters of Shakespeare), the brain's local learning rule
+Inside a text-only lab (`lab/scaling.py`, 2 million characters of Shakespeare), BIB-3's local learning rule
 was compared with backpropagation on the same network at depths 1 to 8:
 
 | Depth | Local rule (bits) | Backprop (bits) |
@@ -225,9 +225,9 @@ was compared with backpropagation on the same network at depths 1 to 8:
 | 8 | 2.72, 2.47 | 2.74, 2.46 |
 
 At this size the local rule matches backprop at every depth, so credit assignment without backprop is not what
-limits the brain on text. This is expected for Kolen-Pollack learning with weight mirrors, which pull feedback
+limits BIB-3 on text. This is expected for Kolen-Pollack learning with weight mirrors, which pull feedback
 towards the transpose of the forward weights; the result confirms it holds here. The curve over depth is noisy between seeds, and this is a lab for the cortex alone,
-not the whole brain.
+not the whole architecture.
 
 ### 4.4 One brain, many worlds
 
@@ -237,7 +237,7 @@ grid, and no differently on text and the chain world. It works, but little carri
 
 ## 5. Findings from building it
 
-- **Hearing advice by its record.** Seven ways of weighing the striatum's values against the rest of the brain
+- **Hearing advice by its record.** Seven ways of weighing the striatum's values against the rest of the architecture
   were tried. Every rule that let the values speak louder cost a memory or planning world; only weighing them by
   how well their promises were kept passed everywhere. Foretelling the dopamine is not proof of choosing well.
 - **Memories seen through today's senses.** Moments stored already normalised by that moment's statistics cost a
@@ -248,19 +248,19 @@ grid, and no differently on text and the chain world. It works, but little carri
   0.84, mostly on one seed) and reroute, but when the striatum heard them it learned that its
   own last move foretold reward and Space Invaders fell from 20.5 to 16.3. Deafening the striatum alone kept every
   gain.
-- **Phase cells can learn a hidden modular sum with a local rule.** Outside the brain, cells whose phase each
+- **Phase cells can learn a hidden modular sum with a local rule.** Outside the architecture, cells whose phase each
   symbol turns by a learned angle, each teaching only on its own beat, found ledger's running balance (100%, 100%,
   73% on three seeds) without being told where the balances fall. They needed 1,500-3,000 episodes, ten times the
-  test budget, so they are not in the brain.
+  test budget, so they are not in the architecture.
 
 ## 6. What this means
 
-**For Organismic AI.** Before BIB-3, OAI was a set of principles with no brain that demonstrated them:
+**For Organismic AI.** Before BIB-3, OAI was a set of principles with no brain architecture that demonstrated them:
 the lab's post-mortem of every earlier BIB generation (BIM-4, BIB-1, BIB-2, an earlier BIB-3
 prototype, BIB-4) found frozen cortices, output that never reached action, and demonstrations that
-depended on external networks, hand-made features or hidden backprop. BIB-3 is the first brain in which
+depended on external networks, hand-made features or hidden backprop. BIB-3 is the first brain architecture in which
 the four principles are each real and each necessary to the results: the striatum learns only in sleep,
-allostasis alone solves a reward-free world, every synapse learns locally, and the brain lives one
+allostasis alone solves a reward-free world, every synapse learns locally, and a model of it lives one
 continuous stream. That makes OAI a demonstrated paradigm rather than a proposal.
 
 **For bio-inspired, backprop-free learning.** Local learning rules (feedback alignment, weight mirrors and
@@ -268,10 +268,10 @@ Kolen-Pollack learning, target propagation, predictive coding, forward-forward) 
 supervised image classification; local reinforcement learning (three-factor rules, eligibility
 propagation) mostly on single control tasks; whole-brain models (Spaun, active-inference agents, HTM) are
 often hand-wired or shown on small problems; and general agents with fixed settings across many domains
-(such as DreamerV3) rely on backprop. BIB-3 sits where these meet: a task-blind, backprop-free whole brain
+(such as DreamerV3) rely on backprop. BIB-3 sits where these meet: a task-blind, backprop-free whole brain architecture
 evaluated across many kinds of world against backprop specialists. We do not claim a first for the
 field; that judgement belongs to it. We offer the breadth, the seed-by-seed comparison, the depth sweep, the
-reward-free result and the trial log as evidence that local plasticity can carry a general brain much
+reward-free result and the trial log as evidence that local plasticity can carry a general brain architecture much
 further than one task, and as a reference for others to reproduce and challenge.
 
 ## 7. Against the charter, honestly
@@ -280,10 +280,10 @@ further than one task, and as a reference for others to reproduce and challenge.
 |---|---|
 | Task-blind, one socket, no task logic | Met; enforced by guardrails and the arena's scrambled wiring. |
 | No backprop; the four OAI principles | Met in `bib3/`; guarded by a static scan and behavioural tests. |
-| Held-out evaluation, real environments | Partly: three seeds per world never used for tuning, real games, text and markets; but the seeds were used for two benchmark runs, before and after a change to the brain. |
+| Held-out evaluation, real environments | Partly: three seeds per world never used for tuning, real games, text and markets; but the seeds were used for two benchmark runs, before and after a change to the implementation. |
 | Honest baselines | Partly: random, best play for families, and standard specialists, but rivals ran their usual recipe rather than tuned to their best, see raw observations, and get no learning signal in Survival. |
-| Matched budget | Steps and data matched; compute is not. The brain takes about 12 to 43 times DQN's wall time (Space Invaders: about 6,500 s against 320 s). |
-| Scaling curves | Partly: depth sweeps for the cortex on text; no curve over budget for the whole brain. |
+| Matched budget | Steps and data matched; compute is not. BIB-3 Base takes about 12 to 43 times DQN's wall time (Space Invaders: about 6,500 s against 320 s). |
+| Scaling curves | Partly: depth sweeps for the cortex on text; no curve over budget for the whole model. |
 | Held-back worlds | Run once: 2 of 6 passed. Generality is not established. |
 | Works well everywhere, never falls off | Not yet: Seaquest on the benchmark, four of six sealed worlds. |
 | Complex tasks, coherent text | Text prediction is near the GRU (0.94 share); coherence of generated text was not evaluated. |
@@ -307,12 +307,12 @@ further than one task, and as a reference for others to reproduce and challenge.
 
 ## 9. What comes next
 
-1. A run of the current brain on fresh benchmark seeds, with more seeds and drive-wrapped rivals in Survival, and a
+1. A run of the current implementation on fresh benchmark seeds, with more seeds and drive-wrapped rivals in Survival, and a
    chess world that masks illegal moves.
-2. New held-back worlds, written by someone who does not build the brain, kept sealed until the next checkpoint.
+2. New held-back worlds, written by someone who does not build BIB-3, kept sealed until the next checkpoint.
 3. Exact long-span memory that learns within a lifetime's budget: the phase-cell result shows the mechanism exists;
    it must learn ten times faster.
-4. The charter's scaling curves for the whole brain: several budgets per world, with the curve required to keep rising.
+4. The charter's scaling curves for the whole model: several budgets per world, with the curve required to keep rising.
 5. A clean continual-learning test: skills measured before and after each new world.
 6. An evaluation of generated text for coherence, not only bits per character.
 

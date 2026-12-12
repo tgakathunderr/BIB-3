@@ -1,10 +1,10 @@
 # BIB-3
 
-**A brain architecture for Organismic AI: one task-blind brain that learns any kind of world through
-local plasticity alone, with no backpropagation.**
+**A brain architecture for Organismic AI: one task-blind architecture whose models learn any kind of
+world through local plasticity alone, with no backpropagation.**
 
-BIB-3 is the third Biologically Inspired Brain from UnikAI Lab. One brain, with one configuration
-and no knowledge of any task, learns games, continuous control, a market, classification and language
+BIB-3 is the third Biologically Inspired Brain (BIB) architecture from UnikAI Lab. One model of it,
+with one configuration and no knowledge of any task, learns games, continuous control, a market, classification and language
 through the same system, and every synapse learns only from what its own two neurons did and a
 broadcast neuromodulator.
 
@@ -24,22 +24,22 @@ still a BIB-3. The full definition is in [docs/ARCHITECTURE.md](docs/ARCHITECTUR
 
 Organismic AI (OAI) is UnikAI Lab's paradigm for general intelligence: a living, self-preserving
 system that acts from internal drives, runs in continuous time, learns throughout its life by local
-plasticity, and consolidates in sleep. **BIB-3 is the first brain to make OAI work.**
+plasticity, and consolidates in sleep. **BIB-3 is the first brain architecture to make OAI work.**
 
 Every earlier BIB generation fell short of the paradigm. The lab's own post-mortem found that their
 cortices were frozen random weights or their output never reached action. Their demonstrations
-leaned on help from outside the brain: external networks, hand-made features, hidden backprop or
+leaned on help from outside the architecture: external networks, hand-made features, hidden backprop or
 hard-coded replies. BIB-3 was rebuilt from the charter up, and in it all four principles are real
 and carry the results:
 
-- **One task-blind brain, many kinds of world.** The same brain, unchanged, runs in fifteen worlds:
+- **One task-blind brain architecture, many kinds of world.** The same model, unchanged, runs in fifteen worlds:
   seven games, three control tasks, a bandit, a market, classification, a survival world and
   Shakespeare text. Fourteen are scored (chess measures nothing yet). On three seeds it reaches at
   least 80% of the best specialist's level in 13 of the 14, and is level with or above the best
   specialist in seven, though several of those margins are within seed noise and one (Survival) is
   not a like-for-like comparison.
 - **No backpropagation anywhere.** Every layer learns by local rules. A static scan of the code and a
-  behavioural test of the feedback pathway guard against backprop entering the brain.
+  behavioural test of the feedback pathway guard against backprop entering the architecture.
 - **Drives alone are enough.** In a held-back world it had never seen, with no external reward, the
   drive it feels on a body channel the world declares brought the body to perfect play on every seed.
 - **Sleep does real work.** What each action is worth is learned only in sleep, by reliving memories.
@@ -56,7 +56,7 @@ question, for the field to examine and test:
 
 1. **Breadth.** To our knowledge, few backprop-free systems have been evaluated on as wide a range as
    this: games, continuous control, prediction of text and series, classification and memory tasks,
-   all with one brain and one configuration.
+   all with one model and one configuration.
 2. **Competitiveness.** Against standard backprop specialists given the same environment steps (not the
    same compute), it matches DQN and PPO in most worlds and is ahead of both on every seed in Bandit and
    Freeway. With three seeds, most other margins are within noise (per-seed results in
@@ -65,7 +65,7 @@ question, for the field to examine and test:
    backprop on the same network at depths 1 to 8 on text. This is what learned feedback of this family
    (Kolen-Pollack and weight mirrors) is expected to do, since it pulls the feedback towards the
    transpose of the forward weights; the result shows it holds in this setting.
-4. **A whole brain of local mechanisms working together.** These include:
+4. **A whole brain architecture of local mechanisms working together.** These include:
    - a three-factor actor-critic;
    - action values learned only in sleep, with per-neuron gain control (a local step normaliser,
      close to Adafactor's) in place of per-synapse optimiser state;
@@ -74,8 +74,8 @@ question, for the field to examine and test:
    - a rule that weighs each part's advice by how well dopamine has borne it out.
 5. **Evidence that internal drives can stand in for reward.**
 6. **A checkable record.** Rules were set before each test, benchmark seeds were never used to tune the
-   brain, worlds were held back, and every failed trial is published. The benchmark was run twice on
-   the same seeds, before and after a later change to the brain, and both runs are published.
+   model, worlds were held back, and every failed trial is published. The benchmark was run twice on
+   the same seeds, before and after a later change to the implementation, and both runs are published.
 
 Its limits are part of that evidence. The scale is small, it uses far more compute than the
 specialists, the rivals were not tuned, three seeds leave most margins within noise, and it failed four
@@ -83,9 +83,9 @@ of six held-back worlds. All of this is set
 out in [docs/OAI_AND_BIB-3.md](docs/OAI_AND_BIB-3.md) and the
 [research note](papers/BIB-3_one_brain_many_worlds.md).
 
-## Benchmark: one brain against the specialists
+## Benchmark: one model against the specialists
 
-One BIB-3 brain (one configuration, no task logic, no backprop) against standard specialists, each
+One BIB-3 model, BIB-3 Base (one configuration, no task logic, no backprop), against standard specialists, each
 trained afresh on each world with its usual recipe and the same environment steps. Mean final score on
 held-out episodes over seeds 0-2; higher is better except text (bits per character). **Bold** is the best
 agent in each world.
@@ -119,15 +119,15 @@ agent in each world.
 - **Share of the best specialist** (random play 0, best rival 1): at least 0.8 in 13 of 14 scored worlds, with a mean of 1.08. The lowest is Seaquest at 0.69, where development seeds with more final games give about 1.19.
 - **Chess:** every learner here, rivals included, played worse than random moves, most likely because
   the world penalises a repeated illegal pick on every move. It is not scored until that is fixed.
-- **Seeds:** the benchmark was first run on seeds 0-2 with brain `0d4668d`; after a later change to the
-  brain it was run again on the same seeds for the table above. Both runs are published.
+- **Seeds:** the benchmark was first run on seeds 0-2 with commit `0d4668d`; after a later change to the
+  implementation it was run again on the same seeds for the table above. Both runs are published.
 
 All agents get the same data, not the same compute: in these logs BIB-3 takes about 12 to 43 times DQN's
 wall time per run. The rivals run standard CleanRL-style recipes, not tuned per world, see raw
 observations while BIB-3 normalises its senses, and in the MinAtar games get about 2% of their usual
 training budget. Details, caveats and raw runs: [docs/BENCHMARK.md](docs/BENCHMARK.md).
 
-**Held-back worlds**, never seen during development and opened once, with the earlier brain `0d4668d`:
+**Held-back worlds**, never seen during development and opened once, with the earlier commit `0d4668d`:
 regulate 1.00 (no external reward; the only signal is the drive on a body channel the world declares),
 duel 0.87, lattice 0.69, switchboard 0.58, lagged 0.09, ledger -0.03. Two of six passed at first contact
 ([docs/EVALUATION.md](docs/EVALUATION.md)).
@@ -156,7 +156,7 @@ justifies crossing:
 3. **Local, online plasticity.** Each change is pre-synaptic activity × post-synaptic error ×
    neuromodulator, for its whole life. Errors travel through separate feedback synapses that learn to
    mirror the forward ones; nothing is carried back through the forward weights. A static scan of the
-   brain's code and a behavioural test of the feedback pathway guard against backprop entering it.
+   implementation's code and a behavioural test of the feedback pathway guard against backprop entering it.
 4. **Sleep consolidation.** It sleeps on its own and relives remembered moments. What each action is
    worth is learned only in sleep.
 
@@ -177,10 +177,10 @@ leave them out or build them differently.
 
 ## Use the reference implementation
 
-The brain needs only NumPy (Python 3.12+).
+The reference implementation needs only NumPy (Python 3.12+).
 
 ```bash
-pip install -e .            # the brain
+pip install -e .            # the reference implementation
 pip install -e ".[arena]"   # plus the test worlds and rivals (PyTorch, Gymnasium, MinAtar, python-chess)
 ```
 
@@ -218,7 +218,7 @@ wide ones such as MinAtar's 400-1,000 numbers, so 100,000 moments take one to tw
 
 | Path | Contents |
 |---|---|
-| `bib3/` | The brain: the reference implementation of the architecture |
+| `bib3/` | The reference implementation of the architecture |
 | `arena/` | The test bench: worlds, rivals, the benchmark and the held-back worlds |
 | `lab/` | Development tools: paired comparisons on development seeds, text scaling studies |
 | `tests/` | Unit and behaviour tests, including the no-backprop and task-blindness guardrails |
@@ -234,7 +234,7 @@ python -m pytest -m "not slow"
 BIB-3 does not yet meet the charter's end state. On held-back worlds it failed four of six at first
 contact, mostly where an exact quantity must be held over a long span; its benchmark rests on three
 seeds that were used for two runs; the quality of text it
-generates has not been evaluated; one brain learns many worlds in sequence, but little carries from
+generates has not been evaluated; one model learns many worlds in sequence, but little carries from
 one to the next. Its scale is small next to modern machine learning, and it uses far more compute
 than the specialists it is compared with. These are the open problems, set out in the research note.
 

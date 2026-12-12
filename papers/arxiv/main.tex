@@ -29,8 +29,8 @@
 \begin{abstract}
 We present BIB-3, a brain architecture for Organismic AI (OAI), a paradigm in which intelligence is
 built as a living, self-preserving system governed by four principles: closed-loop allostasis,
-continuous time, local online plasticity and sleep consolidation. BIB-3 is a single task-blind brain:
-it receives anonymous vectors of numbers through one interface, is never told the task, and uses one
+continuous time, local online plasticity and sleep consolidation. BIB-3 is a single task-blind brain architecture:
+a model of it receives anonymous vectors of numbers through one interface, is never told the task, and uses one
 configuration for every world. No part of it computes the gradients of backpropagation; every synapse
 learns from the activity of its own two neurons and a broadcast neuromodulator, and a static scan and
 behavioural tests guard this. It combines a deep predictive cortex whose errors travel through learned
@@ -48,7 +48,7 @@ external reward, internal drives alone brought it to perfect play. On six held-b
 passed two at first contact; the failures mostly require memory that holds an exact quantity for a long
 span. On text, its local learning rule performs on par with backpropagation on the same network at
 depths 1 to 8.
-BIB-3 is, to our knowledge, the first brain to demonstrate the OAI paradigm working, and we offer it as
+BIB-3 is, to our knowledge, the first brain architecture to demonstrate the OAI paradigm working, and we offer it as
 evidence on whether local plasticity alone can support general competence across many kinds of world.
 \end{abstract}
 
@@ -80,15 +80,15 @@ should be built as an organism rather than a frozen predictor, and commits to fo
 The Biologically Inspired Brain (BIB) is the line of architectures that implement OAI. Earlier
 generations did not demonstrate the paradigm: an internal post-mortem found that their cortical layers
 were frozen random projections, or their output never reached action selection, and that their apparent
-successes relied on components outside the brain (external networks, hand-made features or hidden
+successes relied on components outside the architecture (external networks, hand-made features or hidden
 backpropagation). BIB-3 was rebuilt against a written charter that forbids all of these.
 
 \paragraph{Contributions.}
 \begin{enumerate}
   \item \textbf{A working instance of the OAI paradigm.} BIB-3 implements all four principles, and each
         carries results: action values are learned only in sleep, drives alone solve a reward-free
-        world, every synapse learns locally, and the brain lives one continuous stream.
-  \item \textbf{One backpropagation-free brain across many kinds of world.} A single configuration,
+        world, every synapse learns locally, and a model of it lives one continuous stream.
+  \item \textbf{One backpropagation-free brain architecture across many kinds of world.} A single configuration,
         with no task logic, learns games, continuous control, text and series prediction,
         classification and memory tasks, reaching at least 80\% of the best specialist in 13 of 14
         scored worlds.
@@ -97,7 +97,7 @@ backpropagation). BIB-3 was rebuilt against a written charter that forbids all o
         Freeway; most other margins are within the noise of three seeds.
   \item \textbf{Local credit assignment that keeps pace with backpropagation in depth}, at depths 1 to 8
         on character-level text, as learned feedback of this family is expected to.
-  \item \textbf{Mechanisms for local learning at the scale of a whole brain}, each adopted only after
+  \item \textbf{Mechanisms for local learning at the scale of a whole brain architecture}, each adopted only after
         passing a test fixed before it ran: action values learned in sleep under per-neuron gain
         control, arbitration of advice by its record with dopamine, memories relived through the
         senses' current adaptation, and a felt record of commands in flight.
@@ -149,13 +149,13 @@ the architecture given a body, a choice of components and values for its hyperpa
 \emph{implementation} is code or hardware that runs a model; ours is the Python reference
 implementation.
 
-\paragraph{The socket.} At each moment the brain receives a vector of senses, a reward (possibly none)
+\paragraph{The socket.} At each moment a model receives a vector of senses, a reward (possibly none)
 and two flags, \emph{pause} (what comes next does not follow from this moment) and \emph{learn}, and it
 returns one action. Senses are declared only by size and kind (real or categorical), and by which
 trailing channels, if any, report the body's own state. Actions are declared only by count and kind (a
 choice among $n$, or a vector in $[-1,1]^n$). Episodes are never announced.
 
-A BIB-3 brain is built from one learning block, the local-credit cortex (\S\ref{sec:cortex}). Several
+A BIB-3 model is built from one learning block, the local-credit cortex (\S\ref{sec:cortex}). Several
 pathways are made of it, and they are joined by dopamine (\S\ref{sec:dopamine}), memory
 (\S\ref{sec:memory}), standing (\S\ref{sec:standing}) and sleep (\S\ref{sec:sleep}).
 
@@ -365,7 +365,7 @@ A static scan of the reference implementation fails on any import of an autodiff
 optimiser, any import of a world or game library, or any task name. Behavioural tests add that the
 feedback weights start unrelated to the forward weights, and that a layer's credit does not change when the
 forward weights above it are swapped (no weight transport). A static scan cannot rule out every
-hand-written equivalent of backpropagation, so these checks are a guard rather than a proof; the brain is
+hand-written equivalent of backpropagation, so these checks are a guard rather than a proof; the implementation is
 small enough to read in full. It needs only NumPy.
 
 \section{Evaluation}
@@ -389,13 +389,13 @@ held-back worlds. For the MinAtar games, 100{,}000 steps is about 2\% of the usu
 rival is far from its best there. Compute is not matched: in our logs BIB-3 takes about 12 to 43 times
 DQN's wall time per run.
 
-\paragraph{Measure.} Each world's random play scores 0 and its best rival 1; the brain's \emph{share} is
+\paragraph{Measure.} Each world's random play scores 0 and its best rival 1; the model's \emph{share} is
 where its mean final score over seeds 0--2 falls on that scale, and a world passes at 0.8. The general
 measure is the smallest share.
 
 \paragraph{Discipline.} Settings were developed on separate development seeds (900--916 for worlds,
 820--822 for generated families) and were never tuned on seeds 0--2. The benchmark seeds were, however,
-used twice. The benchmark was first run with brain \texttt{0d4668d}, which passed 12 of 14 worlds (Pong
+used twice. The benchmark was first run with commit \texttt{0d4668d}, which passed 12 of 14 worlds (Pong
 failed at a share of 0.74). Development then continued on other seeds and on the opened held-back worlds,
 partly aimed at Pong and Seaquest; it added felt commands and kept them from the striatum
 (\texttt{b30cf1d}), and the whole benchmark was run again on seeds 0--2. The results below are from this
@@ -487,7 +487,7 @@ game outcome before it can measure anything. Seaquest falls short at
 
 \paragraph{The first run.}
 \label{sec:firstrun}
-The first benchmark run, with brain \texttt{0d4668d} on the same seeds and against the same rivals,
+The first benchmark run, with commit \texttt{0d4668d} on the same seeds and against the same rivals,
 passed 12 of 14 worlds with a mean share of 1.07. Its shares differed from Table~\ref{tab:share} mainly
 in Pong (0.74), Space Invaders (0.81), Bandit (2.31), Freeway (1.35), Survival (1.35) and Pendulum
 (0.96); full tables are in \texttt{reports/stage4.md}.
@@ -497,7 +497,7 @@ in Pong (0.74), Space Invaders (0.81), Bandit (2.31), Freeway (1.35), Survival (
 \begin{table}[t]
 \centering
 \small
-\caption{Held-back worlds at first contact, with the earlier brain \texttt{0d4668d} (seeds 0--2; 0 is
+\caption{Held-back worlds at first contact, with the earlier commit \texttt{0d4668d} (seeds 0--2; 0 is
 random play, 1 is best play).}
 \label{tab:sealed}
 \begin{tabularx}{\linewidth}{lXrr}
@@ -514,11 +514,11 @@ Ledger & foretell a running balance kept over a whole episode & $-0.11$, $-0.06$
 \end{tabularx}
 \end{table}
 
-Six worlds were held back from development and opened once (Table~\ref{tab:sealed}), with the brain of
+Six worlds were held back from development and opened once (Table~\ref{tab:sealed}), with the commit of
 the first benchmark run, \texttt{0d4668d}, not the \texttt{b30cf1d} of Table~\ref{tab:main}. BIB-3 passed
 two. In \emph{regulate}, which pays no external reward, internal drives alone brought the body to perfect
 play on every seed, the most direct support for allostasis in this work. The world does declare a health
-channel as the body's own state, and its setpoint matches the brain's built-in drive, so the drive acts
+channel as the body's own state, and its setpoint matches the model's built-in drive, so the drive acts
 as a dense signal there; what the result shows is that a declared body channel is enough, not that no
 signal is needed. Three of the four failures
 require holding an exact quantity over a long span. After this run, a felt record of the last commands
@@ -532,7 +532,7 @@ we report it as a development result. The held-back worlds have now been seen an
 \begin{table}[t]
 \centering
 \small
-\caption{Character-level text, 2 million characters: the brain's local learning rule against
+\caption{Character-level text, 2 million characters: BIB-3's local learning rule against
 backpropagation on the same network (bits per character; two seeds where shown).}
 \label{tab:depth}
 \begin{tabular}{lcc}
@@ -565,7 +565,7 @@ a continuous life across worlds, but transfer between them is small.
 Every change was tested against a rule set in advance; the log records the failures as well as the
 successes.
 \begin{itemize}
-  \item \textbf{Arbitration.} Seven ways of weighing the striatum against the rest of the brain were
+  \item \textbf{Arbitration.} Seven ways of weighing the striatum against the rest of the architecture were
         tried. Every rule that let its values speak louder harmed memory or planning worlds; only weighing
         them by how well their promises were kept passed everywhere. Foretelling dopamine is not the
         same as choosing well.
@@ -585,16 +585,16 @@ successes.
 
 \section{Discussion}
 
-\paragraph{For Organismic AI.} BIB-3 is, to our knowledge, the first brain in which all four OAI
+\paragraph{For Organismic AI.} BIB-3 is, to our knowledge, the first brain architecture in which all four OAI
 principles are implemented and each is necessary to the results. It demonstrates the paradigm working:
-a task-blind brain, built only from OAI's principles, learns many kinds of world at about the level of
+a task-blind brain architecture, built only from OAI's principles, learns many kinds of world at about the level of
 standard specialists in most of them.
 
 \paragraph{For biologically inspired, backpropagation-free learning.} BIB-3 sits where several lines of
 work meet: learned-feedback credit assignment, three-factor reinforcement learning, replay in sleep,
-one-shot memory and model-based planning, integrated in one task-blind brain and evaluated across many
+one-shot memory and model-based planning, integrated in one task-blind brain architecture and evaluated across many
 worlds against backpropagation-trained specialists. We offer its breadth, its head-to-head results, its
-depth comparison and its reward-free result as evidence that local plasticity can carry a general brain
+depth comparison and its reward-free result as evidence that local plasticity can carry a general brain architecture
 well beyond one task, and as a reference implementation for others to reproduce and challenge.
 
 \paragraph{Limitations.} The scale is small: miniature Atari games, budgets of 30{,}000 to 500{,}000 steps,
@@ -603,22 +603,22 @@ and text at about 2.7 bits per character. The comparison has limits of its own: 
 raw observations while BIB-3 normalises its senses, and in MinAtar get about 2\% of their usual budget;
 PPO runs one environment; and in Survival the rivals get no learning signal. Several verdicts rest on
 three seeds and ten final episodes and could move with more seeds, and the benchmark seeds were used for
-two runs, before and after a change to the brain. Settings were developed on the same games at other
-seeds. The held-back worlds were run with the earlier brain, and were written within the project rather
+two runs, before and after a change to the implementation. Settings were developed on the same games at other
+seeds. The held-back worlds were run with the earlier commit, and were written within the project rather
 than by outside parties. The held-back evaluation passed two of six worlds, so
 generality on truly unseen worlds is not established. Coherent text generation and the retention of old
 skills across a lifetime were not evaluated. BIB-3 contains biologically motivated mechanisms but uses rate
 neurons, not spikes, and we make no claim of biological fidelity beyond locality.
 
-\paragraph{Future work.} A run of the current brain on fresh benchmark seeds, with more seeds and
+\paragraph{Future work.} A run of the current implementation on fresh benchmark seeds, with more seeds and
 drive-wrapped rivals in Survival; a chess world that masks illegal moves; new held-back worlds written by
-people who do not build the brain; exact
-long-span memory that learns within a lifetime's budget; scaling curves for the whole brain over budget and
+people who do not build BIB-3; exact
+long-span memory that learns within a lifetime's budget; scaling curves for the whole model over budget and
 size; a clean continual-learning test; and an evaluation of generated text.
 
 \section{Conclusion}
 
-BIB-3 shows that one brain, built from Organismic AI's four principles and learning only by local
+BIB-3 shows that one brain architecture, built from Organismic AI's four principles and learning only by local
 plasticity, can learn games, control, prediction and memory tasks through the same system and come close
 to or match standard backpropagation-trained specialists in most of them, and that internal drives alone can
 yield competent behaviour in an unseen world. It falls short where exact memory over long spans is needed,
