@@ -26,9 +26,10 @@ counts for more than winning a few. Text is scored in bits per character, where 
 
 ## 3. Budgets
 
-Every agent gets the same number of steps per world (`arena/runner.py`): 100,000 for most games and
-control, 150,000 for Pong and survival, 500,000 for CartPole, 300,000 characters of text, and 30,000
-for the generated families and held-back worlds. Compute is not matched: the brain is much slower.
+Every agent gets the same number of steps per world (`arena/runner.py`): 12,000 for Bandit, 20,000 for
+Spirals, 150,000 for Pong and Survival, 500,000 for CartPole, 300,000 characters of text, 100,000 for every
+other benchmark world, and 30,000 for the generated families and held-back worlds. Compute is not matched:
+BIB-3 Base is much slower.
 
 ## 4. Discipline
 

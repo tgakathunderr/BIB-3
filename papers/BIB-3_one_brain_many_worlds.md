@@ -160,9 +160,9 @@ Mean final score on held-out episodes over seeds 0-2, every agent with the same 
 
 With three seeds, most of these gaps are within seed-to-seed noise (per-seed scores in `docs/BENCHMARK.md`).
 Read seed by seed, the model is ahead of both DQN and PPO on every seed in Bandit and Freeway, and on every
-seed in Spirals where all are near perfect; it is level with them, within noise, in most other worlds; DQN is
+seed in Spirals, where it and DQN are near perfect and PPO reaches 0.305; it is level with them, within noise, in most other worlds; DQN is
 ahead on Pong on every seed. Survival is not like for like: it pays no external reward, so the plain DQN and
-PPO there get no learning signal while the model feels its own drive. The model trails the GRU and transformer
+PPO there get no reward while the model feels its own drive. The model trails the GRU and transformer
 on text and SAC on Pendulum. The rivals see raw observations while the model normalises its senses, PPO runs
 one environment, and the MinAtar budget is about 2% of the usual. As shares of the best specialist:
 
@@ -189,7 +189,7 @@ Seaquest scores a point or none in each of ten final games, so one point moves a
 development seeds with thirty final games the same model makes 0.767 points a game, a share of about 1.19. We report
 the benchmark's 0.69 as the number and give the development evidence beside it. Text's 0.94 is measured from
 uniform guessing; measured from the n-gram lookup (2.83) to the GRU (2.49), the model covers about 43% of the gap.
-Survival's 1.49 is against rivals without a learning signal.
+Survival's 1.49 is against rivals that got no reward.
 
 ### 4.2 Held-back worlds, first contact
 
@@ -281,7 +281,7 @@ further than one task, and as a reference for others to reproduce and challenge.
 | Task-blind, one socket, no task logic | Met; enforced by guardrails and the arena's scrambled wiring. |
 | No backprop; the four OAI principles | Met in `bib3/`; guarded by a static scan and behavioural tests. |
 | Held-out evaluation, real environments | Partly: three seeds per world never used for tuning, real games, text and markets; but the seeds were used for two benchmark runs, before and after a change to the implementation. |
-| Honest baselines | Partly: random, best play for families, and standard specialists, but rivals ran their usual recipe rather than tuned to their best, see raw observations, and get no learning signal in Survival. |
+| Honest baselines | Partly: random, best play for families, and standard specialists, but rivals ran their usual recipe rather than tuned to their best, see raw observations, and get no reward in Survival. |
 | Matched budget | Steps and data matched; compute is not. BIB-3 Base takes about 12 to 43 times DQN's wall time (Space Invaders: about 6,500 s against 320 s). |
 | Scaling curves | Partly: depth sweeps for the cortex on text; no curve over budget for the whole model. |
 | Held-back worlds | Run once: 2 of 6 passed. Generality is not established. |
@@ -301,7 +301,7 @@ further than one task, and as a reference for others to reproduce and challenge.
   that was partly aimed at the worlds that had failed. A run on fresh seeds would remove this doubt.
 - **Few seeds.** Three seeds leave most head-to-head margins within noise.
 - **Comparison limits.** Rivals see raw observations, PPO runs one environment, MinAtar budgets are about 2% of
-  the usual, and in Survival the rivals get no learning signal.
+  the usual, and in Survival the rivals get no reward.
 - **Speed.** A moment takes about 25-70 ms including sleep, far slower than the specialists.
 - **Sealed worlds are now seen.** They can no longer serve as a blind test; new reserve worlds are needed.
 

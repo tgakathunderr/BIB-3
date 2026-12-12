@@ -33,7 +33,7 @@ With three seeds, most of the gaps below are within seed-to-seed noise. The per-
 Raw runs: `reports/stage4_b30cf1d.jsonl` (BIB-3) and `reports/stage4.jsonl` (rivals).
 
 - **Survival** pays an external reward of 0. BIB-3 feels its own drive (relief when a body channel
-  recovers); DQN and PPO here are the plain versions and get no learning signal at all. It is not a
+  recovers); DQN and PPO here are the plain versions and get no reward at all. It is not a
   like-for-like comparison, and it is left out of the head-to-head counts below. The arena already has
   drive-wrapped rivals (`arena/baselines/drive.py`, agents `dqn+drive` and `ppo+drive`) that receive the
   same drive reward; they were not part of this run. In the Arena's first baselines (`reports/phase0.md`),
@@ -63,7 +63,7 @@ and passes a world at 0.8.
 13 of 14 scored worlds at or above 0.8; mean share 1.08; smallest 0.69 (Seaquest). Chess is not scored:
 every learner, rivals included, played worse than random moves within the budget (see the note above).
 Shares above 1 rest on three seeds and would likely shrink towards 1 with more. Survival's 1.49 is against
-rivals that got no learning signal (see above).
+rivals that got no reward (see above).
 
 **Text against a simpler baseline.** The text share uses uniform random guessing (6.02 bits per character)
 as its zero. Measured instead from the n-gram lookup (2.83) to the GRU (2.49), BIB-3's 2.68 covers about
@@ -117,8 +117,8 @@ DQN and PPO for actions, SAC for continuous movement, the GRU and transformer fo
 - **Observations.** DQN and PPO see raw, unnormalised observations, while BIB-3 normalises each sense
   channel with a running mean and variance (`bib3/socket.py`). This may favour BIB-3 in worlds whose
   channels differ widely in scale.
-- **Small budgets.** 100,000 steps for most games and control, 150,000 for Pong and survival, 500,000 for
-  CartPole, 300,000 characters of text. For the MinAtar games, 100,000 steps is about 2% of the usual
+- **Small budgets.** 12,000 steps for Bandit, 20,000 for Spirals, 150,000 for Pong and Survival, 500,000 for
+  CartPole, 300,000 characters of text and 100,000 for every other world. For the MinAtar games, 100,000 steps is about 2% of the usual
   5 million, so every rival is far from its best there. Results at larger budgets are not measured.
 - **Three seeds, ten final episodes.** In the MinAtar games one point in one episode moves a score
   noticeably. On six development seeds with thirty final episodes, BIB-3 scores 0.77 in Seaquest

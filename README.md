@@ -113,7 +113,7 @@ agent in each world.
   and Freeway. With three seeds, most other gaps are within noise; seed-by-seed results are in
   [docs/BENCHMARK.md](docs/BENCHMARK.md#head-to-head).
 - **Survival is not like for like:** the world pays no external reward, so the plain DQN and PPO here got
-  no learning signal, while BIB-3 feels its own drive. It is left out of the head-to-head counts.
+  no reward, while BIB-3 feels its own drive. It is left out of the head-to-head counts.
 - **Behind:** the GRU and transformer on text, and SAC on Pendulum. On text, measured from the n-gram
   lookup to the GRU instead of from random guessing, BIB-3 covers about 43% of the gap.
 - **Share of the best specialist** (random play 0, best rival 1): at least 0.8 in 13 of 14 scored worlds, with a mean of 1.08. The lowest is Seaquest at 0.69, where development seeds with more final games give about 1.19.
