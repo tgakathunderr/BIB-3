@@ -61,3 +61,31 @@ def _world(game: str) -> Type[MinAtarWorld]:
 
 
 MINATAR_WORLDS = tuple(_world(game) for game in GAMES)
+
+
+SHARED_CHANNELS = max(game.channels for game in GAMES.values())
+SHARED_ACTIONS = 6  # MinAtar's full action set, the same in every game
+SHARED_ORDER = ("breakout", "asterix", "freeway", "space_invaders", "seaquest")
+
+
+class SharedMinAtarWorld(MinAtarWorld):
+    """One game seen through the body every game shares, for continual learning: the
+    screen padded to the most channels any game has, and the full action set. Nothing
+    in the body says which game is being played."""
+
+    nerves = NerveSpec(size=100 * SHARED_CHANNELS)
+    motor = MotorSpec(size=SHARED_ACTIONS)
+
+    def __init__(self, game: str, seed: int, split: str) -> None:
+        if game not in GAMES:
+            raise ValueError(f"unknown MinAtar game {game!r}")
+        self.game = game
+        self.name = game
+        super().__init__(seed, split)
+        self.actions = list(range(SHARED_ACTIONS))
+
+    def _screen(self) -> np.ndarray:
+        state = self.env.state().astype(np.float32)
+        padded = np.zeros(state.shape[:2] + (SHARED_CHANNELS,), dtype=np.float32)
+        padded[..., :state.shape[2]] = state
+        return padded.reshape(-1)
