@@ -28,6 +28,7 @@ import json
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
@@ -35,12 +36,12 @@ import numpy as np
 from arena import metrics
 from arena.data import mnist
 from arena.loop import run_episode
-from arena.runner import REPORTS
 from arena.worlds import mnist_worlds as mw
 from bib3 import BIB, BrainConfig
 from bib3.forecast import ForecastConfig
 from bib3.hippocampus import HippocampusConfig
 
+REPORTS = Path(__file__).resolve().parent.parent / "reports"  # as in arena.runner, without its imports
 MODEL = "BIB-3 Base"
 MEMORY_PER_TASK = 200
 TUNING_SEED = 900
