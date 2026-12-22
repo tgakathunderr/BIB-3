@@ -10,3 +10,4 @@ papers/arxiv/*.log
 papers/arxiv/*.out
 papers/arxiv/*.blg
 arena/data/mnist/
+dist/
