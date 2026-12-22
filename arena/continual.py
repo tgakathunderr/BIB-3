@@ -290,6 +290,7 @@ def _job(task: tuple) -> dict:
 
 def run_jobs(tasks: Sequence[tuple], out: str, jobs: int) -> None:
     path = REPORTS / out
+    path.parent.mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(max_workers=jobs, max_tasks_per_child=1) as pool:
         futures = {pool.submit(_job, t): t for t in tasks}
         for done in as_completed(futures):
