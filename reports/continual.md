@@ -64,6 +64,50 @@ Mean over 3 seeds, BIB-3 Base, memory 200 per task: row = after learning task, c
 | T4 | 0.00 | 0.03 | 0.24 | 1.00 | 0.00 |
 | T5 | 0.00 | 0.00 | 0.00 | 0.28 | 0.99 |
 
+## MinAtar, five games through one body
+
+| Arm | Seeds | ACC | BWT | FWT | Kept share | Memory at the end |
+|---|---|---|---|---|---|---|
+| BIB-3 Base (default memory) | 3 | 3.88 ± 0.20 | -2.47 ± 2.19 | 0.32 ± 0.47 | 1.02 ± 3.38 | 147,456 moments, 234 sleeps |
+| BIB-3 Base, no stored memories, no sleep | 3 | 1.73 ± 1.07 | -2.30 ± 1.24 | 0.48 ± 1.19 | 0.08 ± 1.15 | 1 moments, 0 sleeps |
+| BIB-3 Base, no sleep | 3 | 2.73 ± 1.35 | -1.02 ± 1.65 | 0.57 ± 0.47 | 1.91 ± 6.04 | 147,456 moments, 0 sleeps |
+| DQN fine-tuning (backprop) | 3 | 0.39 ± 0.15 | -7.95 ± 5.77 | -0.02 ± 0.76 | 0.06 ± 0.60 | 50,000 transitions |
+
+Raw scores differ in scale between games, so ACC above mostly measures Space Invaders; read each game on its own. Alone, same body: a fresh brain playing only that game through the shared body (seeds in brackets).
+
+| Arm | Game | Just learned | End of sequence | Alone, same body | Random |
+|---|---|---|---|---|---|
+| BIB-3 Base (default memory) | breakout | 6.60 | 0.40 | – | 0.47 |
+| BIB-3 Base (default memory) | asterix | 0.60 | 0.87 | – | 0.53 |
+| BIB-3 Base (default memory) | freeway | 0.93 | 0.00 | – | 0.07 |
+| BIB-3 Base (default memory) | space_invaders | 20.60 | 17.60 | – | 2.93 |
+| BIB-3 Base (default memory) | seaquest | 0.53 | 0.53 | – | 0.13 |
+| BIB-3 Base, no stored memories, no sleep | breakout | 5.13 | 2.60 | – | 0.47 |
+| BIB-3 Base, no stored memories, no sleep | asterix | 0.27 | 0.67 | – | 0.53 |
+| BIB-3 Base, no stored memories, no sleep | freeway | 0.00 | 0.00 | – | 0.07 |
+| BIB-3 Base, no stored memories, no sleep | space_invaders | 12.00 | 4.93 | – | 2.93 |
+| BIB-3 Base, no stored memories, no sleep | seaquest | 0.47 | 0.47 | – | 0.13 |
+| BIB-3 Base, no sleep | breakout | 5.27 | 4.33 | – | 0.47 |
+| BIB-3 Base, no sleep | asterix | 0.40 | 0.80 | – | 0.53 |
+| BIB-3 Base, no sleep | freeway | 0.67 | 0.00 | – | 0.07 |
+| BIB-3 Base, no sleep | space_invaders | 11.27 | 8.40 | – | 2.93 |
+| BIB-3 Base, no sleep | seaquest | 0.13 | 0.13 | – | 0.13 |
+| DQN fine-tuning (backprop) | breakout | 5.80 | 0.73 | – | 0.47 |
+| DQN fine-tuning (backprop) | asterix | 1.00 | 0.73 | – | 0.53 |
+| DQN fine-tuning (backprop) | freeway | 8.33 | 0.00 | – | 0.07 |
+| DQN fine-tuning (backprop) | space_invaders | 18.13 | 0.00 | – | 2.93 |
+| DQN fine-tuning (backprop) | seaquest | 0.47 | 0.47 | – | 0.13 |
+
+Mean over 3 seeds, BIB-3 Base (default memory): row = after learning task, column = task scored.
+
+| After | T1 | T2 | T3 | T4 | T5 |
+|---|---|---|---|---|---|
+| T1 | 6.60 | 0.67 | 0.00 | 0.00 | 0.00 |
+| T2 | 2.13 | 0.60 | 0.00 | 1.60 | 0.07 |
+| T3 | 0.60 | 0.67 | 0.93 | 1.00 | 0.00 |
+| T4 | 0.40 | 0.60 | 0.00 | 20.60 | 0.00 |
+| T5 | 0.40 | 0.87 | 0.00 | 17.60 | 0.53 |
+
 ## For contrast: the nine-world lifetime (private parts per world)
 
 Each world had its own nerves, muscles and memories; only the cortex cores were shared.
