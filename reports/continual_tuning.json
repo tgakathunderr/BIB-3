@@ -1,0 +1,44 @@
+{
+  "permuted": {
+    "joint": {
+      "lr": 0.03
+    },
+    "finetune": {
+      "lr": 0.03
+    },
+    "replay200": {
+      "lr": 0.03
+    },
+    "replay-matched": {
+      "lr": 0.03
+    },
+    "mlp-reward": {
+      "lr": 0.003
+    },
+    "ewc": {
+      "lr": 0.03,
+      "ewc": 10.0
+    }
+  },
+  "split": {
+    "finetune": {
+      "lr": 0.03
+    },
+    "replay200": {
+      "lr": 0.03
+    },
+    "replay-matched": {
+      "lr": 0.03
+    },
+    "joint": {
+      "lr": 0.03
+    },
+    "mlp-reward": {
+      "lr": 0.003
+    },
+    "ewc": {
+      "lr": 0.03,
+      "ewc": 100.0
+    }
+  }
+}

@@ -74,7 +74,75 @@ now been opened and can no longer serve as a blind test.
 
 Every rival's score in every world: `docs/BENCHMARK.md`. Full tables: `reports/stage4.md`. Discussion against the charter: `papers/BIB-3_one_brain_many_worlds.md`.
 
-## 6. Reproduce
+## 6. Continual learning through one body (protocol, written before the runs)
+
+`arena/lifetime.py` gives each world its own nerves, muscles and memories, so it measures the easy case: the task is
+always known and each task has private parts. This protocol tests the hard case: **every task goes through one
+socket**, and nothing in the body says which task is on (`arena/continual.py`). The results describe the model
+**BIB-3 Base**, not the architecture.
+
+**Benchmarks.**
+- Permuted MNIST: 5 tasks of all ten digits, each seen through its own fixed pixel shuffle; the first is unshuffled.
+  This is domain-incremental.
+- Split MNIST: digits 0/1, 2/3, 4/5, 6/7, 8/9 on one shared 10-way output, with no task label. This is
+  class-incremental (van de Ven & Tolias 2019).
+- MinAtar: breakout, asterix, freeway, space_invaders and seaquest in that order. Every screen is padded to 10
+  channels (1,000 nerves), and every game uses the full 6-action set.
+
+**Budgets.**
+- MNIST: 10,000 training images per task, each seen once (one pass), drawn without replacement from the first 55,000
+  training images. Every arm sees the same image ids in the same order. Scores use up to 2,000 test images per task,
+  from MNIST's test set.
+- MinAtar: 100,000 steps per game; each score is the mean of 5 held-out episodes.
+- Seeds: 820, 821, 822.
+
+**Metrics** (Lopez-Paz & Ranzato 2017), from the matrix `r[i][j]`, the score on task j after learning tasks 0..i:
+- ACC: the mean of the last row;
+- BWT: the mean of `r[T-1][j] - r[j][j]`; negative means forgetting;
+- FWT: the mean of `r[j-1][j]` minus the same untrained body's score on task j;
+- the share of each task's lead over chance (10%) or random play that is kept at the end.
+
+**Memory is counted as replay.** BIB-3 Base's lasting memories hold past moments: its lessons, which drive action
+through `habit` and are lived again in sleep, and the forecast's episodes. That is replay by another name. Their
+filled size, the number of sleeps and the dreams per sleep are logged after every task, and every table shows them
+next to the rivals' buffers. Arms:
+
+| Arm | What it is |
+|---|---|
+| `bib3base` | Published configuration: up to 131,072 lessons |
+| `bib3base-mem200` | Both stores capped at 200 per task (1,000 in all). **Headline comparison** with `replay200` |
+| `bib3base-nomem` | `habit=0`, stores of one moment, no sleep: no stored examples. Compared with `finetune` and `ewc` |
+| `bib3base-nosleep`, `bib3base-mem200-nosleep` | Sleep lesion (`sleep=0`), at both memory sizes |
+| `mlp-reward` | 2×128 MLP learning from the same ±1 reward (backprop) |
+| `finetune`, `ewc`, `replay200`, `replay-matched`, `joint` | 2×128 MLPs learning from labels (backprop), minibatches of 10 |
+
+- `replay-matched` keeps as many images per task as `bib3base`'s lesson store can hold over the run (10,000 here).
+- `joint` sees every task's images shuffled together, still in one pass; it is the upper bound.
+- EWC takes its Fisher from the last 200 images of each task.
+
+**Tuning.**
+- The rivals get the same small grid: learning rate in {0.003, 0.01, 0.03} for fine-tuning, both replay arms, joint
+  and `mlp-reward`. EWC's λ is chosen from {10, 100, 1000} at fine-tuning's chosen rate.
+- Tuning uses seed 900 and scores on the 5,000 held-back validation images, never on the test set or the reported
+  seeds. The choices are kept in `reports/continual_tuning.json`.
+- BIB-3 Base runs in its published configuration with no tuning, which, if anything, favours the rivals.
+- The rivals learn from labels, which carry more information than BIB-3 Base's ±1 reward; `mlp-reward` is the
+  like-for-like rival.
+- In MinAtar, DQN is told when a new game begins: its buffer and exploration restart. BIB-3 Base is told nothing.
+
+**What we expect, said before running.**
+- Split MNIST is brutal. With one shared output and no task label, fine-tuning and EWC usually end near 20% (about
+  the last pair's digits), and only replay does much better. A low score there for every arm is the setting, not a
+  broken test. A low score for BIB-3 Base reads the same way, unless the sanity checks below fail.
+- Sanity checks; if any fails, the benchmark is broken and no result is reported until it is fixed:
+  - joint training scores at least as well as fine-tuning;
+  - fine-tuning forgets clearly on Split MNIST;
+  - every arm starts near chance.
+
+**The comparisons that matter:** `bib3base-mem200` against `replay200`; `bib3base-nomem` against `finetune` and
+`ewc`; BIB-3 Base with and without sleep. Every result is published, whichever way it goes.
+
+## 7. Reproduce
 
 ```bash
 pip install -e ".[arena,dev]"
@@ -83,4 +151,7 @@ python -m arena.benchmark run --agents bib3 --seeds 0 1 2 --jobs 4   # about a d
 python -m arena.benchmark report
 python -m arena.sealed_run --seeds 0 1 2                             # the held-back worlds
 python -m arena.lifetime --seeds 820 821 822 --scale 0.5             # one brain through many worlds
+python -m arena.continual tune --per-task 10000                      # rivals' grid, seed 900, validation images
+python -m arena.continual mnist --per-task 10000                     # continual MNIST through one body
+python -m arena.continual minatar                                    # continual MinAtar through one body
 ```

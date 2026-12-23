@@ -18,7 +18,11 @@ on text and SAC on continuous control. The benchmark seeds were used for two run
 to the implementation; both are published. A model from an earlier commit was then plugged, once, into six worlds held back
 from development; it passed two, including a body with no external reward (perfect play from its drive on a
 declared body channel), and failed four, three of which
-need memory that holds an exact quantity for a long time. For Organismic AI this is the first working instance of
+need memory that holds an exact quantity for a long time. A continual-learning benchmark that sends five
+MNIST tasks through one socket finds that BIB-3 Base keeps old tasks as well as backprop replay with the same
+memory when it stores every example and sleeps, but forgets far more than replay when both keep 200 examples per
+task. Through five MinAtar games in sequence it keeps a late-learned game that DQN loses, but earlier games stop it
+learning Freeway, which it learns alone through the same body. For Organismic AI this is the first working instance of
 the paradigm; for backprop-free, biologically inspired learning it is evidence that local plasticity
 alone can carry one brain architecture to about the level of standard specialists across many kinds of world. We report what
 holds, what does not, and what the charter's own tests still leave unanswered.
@@ -233,7 +237,107 @@ not the whole architecture.
 
 A single brain lived through nine worlds in sequence (`arena/lifetime.py`, `reports/phase3_lifetime.jsonl`) and
 learned each later world about as fast as a fresh brain, a little faster on some (recall, reach, Pong), mixed on
-grid, and no differently on text and the chain world. It works, but little carries over.
+grid, and no differently on text and the chain world. It works, but little carries over. Re-scored at the end
+of its life, it kept 93-107% of each earlier world's score (Survival lost most, 7%). This is the easy setting:
+each world was plugged in separately and had its own nerves, muscles, hippocampus, striatum and working memory;
+only the cortex cores were shared, and the world was always known. It cannot show catastrophic forgetting.
+
+### 4.5 Continual learning through one body
+
+To test forgetting properly, every task goes through **one** socket and one body (`arena/continual.py`,
+protocol in `docs/EVALUATION.md` §6, written before the runs). After each task, every task is scored with learning
+off, giving a matrix of scores; we report final accuracy (ACC), backward transfer (BWT, below 0 is forgetting) and
+forward transfer (FWT) as defined by Lopez-Paz and Ranzato (2017). Two standard benchmarks, in van de Ven and
+Tolias's (2019) terms: **Permuted MNIST** (domain-incremental, five fixed pixel shuffles) and **Split MNIST**
+(class-incremental, five pairs of digits, one shared ten-way output, no task label). Each task gives 10,000
+training images, seen once in one pass and in the same order by every arm (checked by hashing the image ids), and
+is scored on 2,000 test images. Three seeds (820-822); the BIB-3 Base runs used commit `4bba90e`.
+
+BIB-3 Base sees one image per episode and gets +1 for the right digit and −1 otherwise. Its hippocampus stores
+moments that feed action directly and sleep replays them, so **its memory counts as replay** and every table states
+how much it holds. Arms: its published settings (which at this budget store all 50,000 images), the same with 200
+stored moments per task, the same without sleep, and with neither memory nor sleep. Rivals are 2×128 MLPs, the same
+width, trained by backprop from labels: plain fine-tuning, EWC (Kirkpatrick et al., 2017), replay of 200 examples
+per task, replay of as many examples as BIB-3 Base stores, and joint training on all tasks mixed (one pass, the
+upper bound). Their learning rate and EWC strength were chosen on validation images (seed 900) from a fixed grid of
+three values each; BIB-3 Base ran untuned.
+
+| Final accuracy (ACC), mean ± 95% interval | Memory at the end | Permuted | Split |
+|---|---|---|---|
+| BIB-3 Base, published settings | 50,000 moments, 25 sleeps | **0.920 ± 0.007** | 0.912 ± 0.122 |
+| MLP + replay of the same number of images | 50,000 images | 0.897 ± 0.026 | 0.936 ± 0.027 |
+| BIB-3 Base, 200 moments per task | 1,000 moments, 25 sleeps | 0.595 ± 0.186 | 0.255 ± 0.127 |
+| MLP + replay, 200 per task | 1,000 images | 0.866 ± 0.018 | 0.895 ± 0.028 |
+| BIB-3 Base, 200 per task, no sleep | 1,000 moments | 0.614 ± 0.025 | 0.437 ± 0.065 |
+| BIB-3 Base, all moments, no sleep | 50,000 moments | 0.600 ± 0.156 | 0.324 ± 0.114 |
+| BIB-3 Base, no stored moments, no sleep | none | 0.588 ± 0.131 | 0.360 ± 0.030 |
+| MLP + EWC | none | 0.815 ± 0.022 | 0.195 ± 0.001 |
+| MLP fine-tuning | none | 0.789 ± 0.046 | 0.195 ± 0.001 |
+| MLP from reward only (like BIB-3 Base) | none | 0.098 ± 0.028 | 0.093 ± 0.000 |
+| MLP, all tasks at once (upper bound) | n/a | 0.874 ± 0.016 | 0.947 ± 0.004 |
+
+Backward transfer for the same arms, Permuted / Split: BIB-3 Base +0.004 / −0.099; at 200 per task −0.328 / −0.923;
+with no memory −0.181 / −0.566; fine-tuning −0.117 / −0.992; EWC −0.074 / −0.991; replay at 200 per task
+−0.026 / −0.106. The sanity checks set before the runs hold: joint training beats fine-tuning, fine-tuning
+forgets, and every arm starts near chance. Full tables and score matrices: `reports/continual.md`.
+
+What this shows:
+
+- **With a large memory and sleep, BIB-3 Base keeps old tasks as well as backprop replay with the same memory**,
+  and on Permuted MNIST it ends above the one-pass joint MLP. It does so with no labels and no tuning.
+- **At equal small memory it forgets far more.** With 200 stored examples per task, the comparison the protocol
+  names as the main one, replay keeps 0.87 and 0.90 while BIB-3 Base ends at 0.60 and 0.26; on Split it keeps
+  almost nothing but the last task.
+- **Its memory works through sleep.** Storing every moment without sleeping is no better than storing nothing
+  (0.60 against 0.59, 0.32 against 0.36); sleeping on them lifts it to 0.92 and 0.91.
+- **With a small memory, sleep does not help, and on Split it hurts** (0.26 with sleep against 0.44 without). We
+  have not yet measured why. One guess is that a thousand moments replayed a thousand at a time each night
+  over-train what is left of the old tasks into the newest; we report it rather than tune it away.
+- **With no memory at all,** BIB-3 Base forgets less than fine-tuning and EWC on Split (0.36 against 0.20; both
+  rivals collapse to the last two digits) but more on Permuted (0.59 against 0.79 and 0.82).
+
+Caveats: rivals learn from labels while BIB-3 Base gets only right or wrong, a weaker signal (an MLP given the same
+reward stayed at chance in one pass); most rivals chose the largest learning rate in the fixed grid, so they may be
+slightly under-tuned; the budget is one pass over 10,000 images per task; three seeds.
+
+**Five MinAtar games through one body.** The same test on reinforcement learning: Breakout, Asterix, Freeway, Space
+Invaders and Seaquest, in that order, through one socket. Every screen is padded to ten channels (1,000 nerves) and
+every game uses MinAtar's full six actions, so all five fit one body with no task label. Each game gives 100,000
+environment steps; every score is the mean of five held-out episodes with learning off. The rival is DQN fine-tuned
+in sequence, its replay buffer (50,000 transitions) and exploration reset at each new game. As a reference, a fresh brain also
+played each game alone through the same padded body, so a low score can be traced either to the body or to the
+sequence. Three seeds; the sequence used commit `4bba90e` and the single-game runs `8044dae`, which only adds the
+option to choose the games (the first game, Breakout, scores identically in both).
+
+| Game | BIB-3 Base: just learned | end of sequence | alone, same body | DQN: just learned | end of sequence | alone, same body | Random |
+|---|---|---|---|---|---|---|---|
+| Breakout | 6.60 | 0.40 | 6.60 | 5.80 | 0.73 | 5.80 | 0.47 |
+| Asterix | 0.60 | 0.87 | 0.53 | 1.00 | 0.73 | 0.60 | 0.53 |
+| Freeway | 0.93 | 0.00 | **24.93** | 8.33 | 0.00 | 17.73 | 0.07 |
+| Space Invaders | 20.60 | **17.60** | 17.40 | 18.13 | 0.00 | 26.20 | 2.93 |
+| Seaquest | 0.53 | 0.53 | 1.20 | 0.47 | 0.47 | 0.60 | 0.13 |
+
+Mean over three seeds. BIB-3 Base ends at the published settings with 147,456 stored moments after 234 sleeps.
+
+What this shows:
+
+- **The padded body is not what fails.** Alone through it, BIB-3 Base scores 24.93 on Freeway, close to its 27.2
+  when Freeway has a body of its own (§4.1), and DQN scores 17.73.
+- **The sequence stops BIB-3 Base learning Freeway at all.** Met third, after Breakout and Asterix, it reaches 0.93
+  against 24.93 alone; DQN is held back too (8.33 against 17.73), but less. Earlier learning gets in the way of new
+  learning here, which is a different failure from forgetting; we have not yet measured its cause in BIB-3 Base.
+- **What it learns late, it keeps.** At the end it still holds 17.60 of its 20.60 on Space Invaders, while DQN drops
+  from 18.13 to 0. Both lose Breakout (6.60 to 0.40, 5.80 to 0.73).
+- **Memory and sleep help here too.** Without sleep BIB-3 Base reaches 11.27 on Space Invaders, and with neither
+  memory nor sleep 12.00, against 20.60 with both; mean final score over the five games 3.88, against 2.73 without
+  sleep, 1.73 with neither, and 0.39 for DQN.
+- Asterix and Seaquest stay near random for every arm at this budget, so they say little about forgetting.
+
+Raw scores differ in scale between games, so the mean final score mostly measures Space Invaders, and backward
+transfer and kept shares are too noisy over three seeds to rank arms (`reports/continual.md` has them all). The
+budget is about 2% of the usual for MinAtar, DQN is not a strong continual-learning rival, and BIB-3 Base holds far
+more memory than DQN's cleared buffer, so the Space Invaders result is a result about memory, not only about the
+learning rule.
 
 ## 5. Findings from building it
 
@@ -287,7 +391,7 @@ further than one task, and as a reference for others to reproduce and challenge.
 | Held-back worlds | Run once: 2 of 6 passed. Generality is not established. |
 | Works well everywhere, never falls off | Not yet: Seaquest on the benchmark, four of six sealed worlds. |
 | Complex tasks, coherent text | Text prediction is near the GRU (0.94 share); coherence of generated text was not evaluated. |
-| One brain keeps old skills and learns as fast | Learns as fast; carry-over is small; keeping old skills was not measured cleanly. |
+| One brain keeps old skills and learns as fast | Learns as fast; carry-over is small. Through one body, it keeps old tasks as well as replay when it stores everything and sleeps, and forgets far more than replay at equal small memory. On MinAtar in sequence, earlier games can stop it learning a new one. |
 
 ## 8. Limitations
 
@@ -303,6 +407,10 @@ further than one task, and as a reference for others to reproduce and challenge.
 - **Comparison limits.** Rivals see raw observations, PPO runs one environment, MinAtar budgets are about 2% of
   the usual, and in Survival the rivals get no reward.
 - **Speed.** A moment takes about 25-70 ms including sleep, far slower than the specialists.
+- **Forgetting at small memory.** On MNIST through one body, BIB-3 Base needs to store nearly every example to keep
+  old tasks; with 200 per task it forgets far more than backprop replay, and sleep does not rescue it.
+- **Earlier learning can block new learning.** Through five MinAtar games in sequence, BIB-3 Base never learns
+  Freeway, which it plays well alone through the same body.
 - **Sealed worlds are now seen.** They can no longer serve as a blind test; new reserve worlds are needed.
 
 ## 9. What comes next
@@ -313,7 +421,8 @@ further than one task, and as a reference for others to reproduce and challenge.
 3. Exact long-span memory that learns within a lifetime's budget: the phase-cell result shows the mechanism exists;
    it must learn ten times faster.
 4. The charter's scaling curves for the whole model: several budgets per world, with the curve required to keep rising.
-5. A clean continual-learning test: skills measured before and after each new world.
+5. Continual learning at small memory: find why sleep on a small store does not protect old tasks, and make a
+   few hundred moments per task enough; and find why earlier MinAtar games stop it learning Freeway.
 6. An evaluation of generated text for coherence, not only bits per character.
 
 ## Reproduce
@@ -323,6 +432,11 @@ python -m pytest -m "not slow"                                       # includes 
 python -m arena.benchmark run --agents bib3 --seeds 0 1 2 --jobs 4   # about a day on one machine
 python -m arena.benchmark report
 python -m arena.sealed_run --seeds 0 1 2                             # the reserve worlds (now opened)
+python -m arena.continual tune                                       # rivals' settings, validation images
+python -m arena.continual mnist --seeds 820 821 822                  # continual learning through one body
+python -m arena.continual minatar --seeds 820 821 822                # five games in sequence
+python -m arena.continual minatar --seeds 820 821 822 --each --arms bib3base dqn  # each game alone, same body
+python -m lab.continual_report                                       # writes reports/continual.md
 ```
 
 Every trial, with the rule it had to pass, is in `reports/phase4_notes.md`; full tables are in `reports/stage4.md`.
