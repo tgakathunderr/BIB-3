@@ -80,7 +80,8 @@ question, for the field to examine and test:
 Its limits are part of that evidence. The scale is small, it uses far more compute than the
 specialists, the rivals were not tuned, three seeds leave most margins within noise, and it failed four
 of six held-back worlds. In a continual-learning test through one body, it keeps old MNIST tasks only
-when it stores nearly every example; with 200 per task it forgets far more than backprop replay
+when it stores nearly every example; with 200 per task it forgets far more than backprop replay. Through five MinAtar games in sequence it
+keeps a late game that DQN loses, but earlier games stop it learning Freeway, which it plays well alone
 ([reports/continual.md](reports/continual.md)). All of this is set
 out in [docs/OAI_AND_BIB-3.md](docs/OAI_AND_BIB-3.md) and the
 [research note](papers/BIB-3_one_brain_many_worlds.md).
@@ -238,7 +239,7 @@ contact, mostly where an exact quantity must be held over a long span; its bench
 seeds that were used for two runs; the quality of text it
 generates has not been evaluated; one model learns many worlds in sequence, but little carries from
 one to the next; and when many tasks share one body, it keeps them only with a large memory and sleep,
-forgetting far more than backprop replay at equal small memory. Its scale is small next to modern machine learning, and it uses far more compute
+forgetting far more than backprop replay at equal small memory, and earlier games can stop it learning a new one. Its scale is small next to modern machine learning, and it uses far more compute
 than the specialists it is compared with. These are the open problems, set out in the research note.
 
 ## License and citing

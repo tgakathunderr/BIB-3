@@ -77,11 +77,11 @@ Raw scores differ in scale between games, so ACC above mostly measures Space Inv
 
 | Arm | Game | Just learned | End of sequence | Alone, same body | Random |
 |---|---|---|---|---|---|
-| BIB-3 Base (default memory) | breakout | 6.60 | 0.40 | – | 0.47 |
-| BIB-3 Base (default memory) | asterix | 0.60 | 0.87 | – | 0.53 |
-| BIB-3 Base (default memory) | freeway | 0.93 | 0.00 | – | 0.07 |
-| BIB-3 Base (default memory) | space_invaders | 20.60 | 17.60 | – | 2.93 |
-| BIB-3 Base (default memory) | seaquest | 0.53 | 0.53 | – | 0.13 |
+| BIB-3 Base (default memory) | breakout | 6.60 | 0.40 | 6.60 (3) | 0.47 |
+| BIB-3 Base (default memory) | asterix | 0.60 | 0.87 | 0.53 (3) | 0.53 |
+| BIB-3 Base (default memory) | freeway | 0.93 | 0.00 | 24.93 (3) | 0.07 |
+| BIB-3 Base (default memory) | space_invaders | 20.60 | 17.60 | 17.40 (3) | 2.93 |
+| BIB-3 Base (default memory) | seaquest | 0.53 | 0.53 | 1.20 (3) | 0.13 |
 | BIB-3 Base, no stored memories, no sleep | breakout | 5.13 | 2.60 | – | 0.47 |
 | BIB-3 Base, no stored memories, no sleep | asterix | 0.27 | 0.67 | – | 0.53 |
 | BIB-3 Base, no stored memories, no sleep | freeway | 0.00 | 0.00 | – | 0.07 |
@@ -92,11 +92,11 @@ Raw scores differ in scale between games, so ACC above mostly measures Space Inv
 | BIB-3 Base, no sleep | freeway | 0.67 | 0.00 | – | 0.07 |
 | BIB-3 Base, no sleep | space_invaders | 11.27 | 8.40 | – | 2.93 |
 | BIB-3 Base, no sleep | seaquest | 0.13 | 0.13 | – | 0.13 |
-| DQN fine-tuning (backprop) | breakout | 5.80 | 0.73 | – | 0.47 |
-| DQN fine-tuning (backprop) | asterix | 1.00 | 0.73 | – | 0.53 |
-| DQN fine-tuning (backprop) | freeway | 8.33 | 0.00 | – | 0.07 |
-| DQN fine-tuning (backprop) | space_invaders | 18.13 | 0.00 | – | 2.93 |
-| DQN fine-tuning (backprop) | seaquest | 0.47 | 0.47 | – | 0.13 |
+| DQN fine-tuning (backprop) | breakout | 5.80 | 0.73 | 5.80 (3) | 0.47 |
+| DQN fine-tuning (backprop) | asterix | 1.00 | 0.73 | 0.60 (3) | 0.53 |
+| DQN fine-tuning (backprop) | freeway | 8.33 | 0.00 | 17.73 (3) | 0.07 |
+| DQN fine-tuning (backprop) | space_invaders | 18.13 | 0.00 | 26.20 (3) | 2.93 |
+| DQN fine-tuning (backprop) | seaquest | 0.47 | 0.47 | 0.60 (3) | 0.13 |
 
 Mean over 3 seeds, BIB-3 Base (default memory): row = after learning task, column = task scored.
 
