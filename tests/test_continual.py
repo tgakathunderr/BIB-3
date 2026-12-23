@@ -164,3 +164,16 @@ def test_every_game_fits_one_body_of_1000_nerves_and_6_actions():
 def test_a_short_minatar_run_gives_a_square_matrix():
     row = cl.run_minatar("bib3base", cl.GamePlan(820, steps=300, episodes=1))
     assert np.asarray(row["r"]).shape == (5, 5)
+
+
+def test_a_game_plan_plays_every_game_in_order_unless_told_otherwise():
+    from arena.worlds.minatar_worlds import SHARED_ORDER
+    assert cl.GamePlan(820, steps=1, episodes=1).games == SHARED_ORDER
+
+
+@pytest.mark.slow
+def test_one_game_alone_through_the_shared_body_is_labelled_apart():
+    row = cl.run_minatar("random", cl.GamePlan(820, steps=200, episodes=1, games=("freeway",)))
+    assert row["bench"] == "minatar-alone"
+    assert row["games"] == ["freeway"]
+    assert np.asarray(row["r"]).shape == (1, 1)

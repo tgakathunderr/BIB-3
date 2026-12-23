@@ -225,6 +225,7 @@ class GamePlan:
     seed: int
     steps: int  # environment steps per game, the same for every arm
     episodes: int  # held-out episodes per score
+    games: Tuple[str, ...] = ("breakout", "asterix", "freeway", "space_invaders", "seaquest")
 
 
 def score_game(sock, world, episodes: int) -> float:
@@ -234,8 +235,8 @@ def score_game(sock, world, episodes: int) -> float:
 def run_minatar(arm: str, plan: GamePlan) -> dict:
     from arena.worlds.minatar_worlds import SHARED_ORDER, SharedMinAtarWorld
     start = time.perf_counter()
-    train = [SharedMinAtarWorld(g, plan.seed, "train") for g in SHARED_ORDER]
-    test = [SharedMinAtarWorld(g, plan.seed, "eval") for g in SHARED_ORDER]
+    train = [SharedMinAtarWorld(g, plan.seed, "train") for g in plan.games]
+    test = [SharedMinAtarWorld(g, plan.seed, "eval") for g in plan.games]
     nerves, motor = SharedMinAtarWorld.nerves, SharedMinAtarWorld.motor
     if arm in BIB_ARMS:
         sock = BIB(bib_config(arm, len(train))).plug(nerves, motor, plan.seed)
@@ -256,9 +257,12 @@ def run_minatar(arm: str, plan: GamePlan) -> dict:
             steps += run_episode(world, sock, learn=True)[1]
         r.append([score_game(sock, w, plan.episodes) for w in test])
         memory.append(memory_of(sock))
-    return {"bench": "minatar", "arm": arm, "label": LABELS.get(arm, arm), "seed": plan.seed,
+    # A game played alone by a fresh brain, through the same body, is the reference for what the
+    # sequence costs; it is labelled apart so it never mixes with the sequence's rows.
+    bench = "minatar" if tuple(plan.games) == tuple(SHARED_ORDER) else "minatar-alone"
+    return {"bench": bench, "arm": arm, "label": LABELS.get(arm, arm), "seed": plan.seed,
             "steps": plan.steps, "r": r, "before": before, "memory": memory,
-            "games": list(SHARED_ORDER), "seconds": time.perf_counter() - start}
+            "games": list(plan.games), "seconds": time.perf_counter() - start}
 
 
 class RandomSocket:
@@ -343,6 +347,9 @@ def main() -> None:
     parser.add_argument("--test-per-task", type=int, default=2_000)
     parser.add_argument("--steps", type=int, default=100_000, help="MinAtar steps per game")
     parser.add_argument("--episodes", type=int, default=5, help="MinAtar episodes per score")
+    parser.add_argument("--games", nargs="*", help="MinAtar games, in order (default: all five)")
+    parser.add_argument("--each", action="store_true",
+                        help="MinAtar: play each game alone on a fresh brain through the shared body")
     parser.add_argument("--jobs", type=int, default=6)
     parser.add_argument("--out")
     args = parser.parse_args()
@@ -357,8 +364,10 @@ def main() -> None:
                  args.out or "continual_mnist.jsonl", args.jobs)
     else:
         arms = args.arms or [*MINATAR_ARMS, "random"]
-        tasks = [("game", arm, GamePlan(s, args.steps, args.episodes), {})
-                 for s in args.seeds for arm in arms]
+        order = tuple(args.games) if args.games else GamePlan(0, 0, 0).games
+        runs = [(g,) for g in order] if args.each else [order]
+        tasks = [("game", arm, GamePlan(s, args.steps, args.episodes, games), {})
+                 for s in args.seeds for arm in arms for games in runs]
         run_jobs(tasks, args.out or "continual_minatar.jsonl", args.jobs)
 
 
